@@ -119,6 +119,16 @@ In „Übung erfassen“ (Übungspool und eigene Seite) steht „Ganze Übung di
 - Fällt die KI aus (Guthaben leer, Limit erreicht, Schlüssel falsch), steht der erkannte Text im Feld „Ablauf“ und eine verständliche Meldung erscheint.
 - Datenschutz und Kosten: `docs/datenschutz/avv-anthropic.md`, `docs/kosten.md`.
 
+### Frag 11Plan (KI-Fragen an die eigenen Daten)
+
+Eigener Bereich „Frag 11Plan“ in der Navigation, nur für Trainer-Konten, die freigeschaltet sind. Freischalten: Einstellungen › Mannschaft › Team & Zugänge, Haken „Frag 11Plan“ beim jeweiligen Trainer (Standard: aus; wird ein Konto Betreuer, ist der Haken automatisch weg).
+
+- Fragen tippen oder diktieren, z. B. „Wie oft war Luis freitags beim Training?“ oder „Übersicht unserer Spiele in der Hinrunde“. Nachfragen bleiben im selben Gespräch. Jede Frage wird je Konto gespeichert und lässt sich links/unten wieder öffnen oder löschen.
+- Server: `server/src/kiFragen.ts`. Claude Sonnet 5.5 bekommt keine Daten im Ganzen, sondern zwei Lese-Werkzeuge: SQL (nur SELECT) auf eine Kopie im Arbeitsspeicher (Spieler, Termine, Teilnahme, Abwesenheiten, Noten, Gespräche, Dienste, Aufstellungen, Tore, Statistik) und Rohdaten-Lesen. Schreiben ist technisch ausgeschlossen. Endpunkte `GET/POST /api/ki/fragen`, `GET/DELETE /api/ki/fragen/:id`, Freigabe `PUT /api/team/:id/ki` (höchstens 40 Fragen je Trainer und Stunde).
+- Teilnahme zählt wie in der Teamzentrale: „dabei“ heißt „keine Absage eingetragen“ (Zusage, keine Meldung oder keine Abwesenheit). Die Antwort sagt am Ende, woraus gezählt wurde.
+- Gesprächsnotizen und Verletzungen sind bewusst enthalten. Sie gehen dafür an Anthropic (siehe `docs/datenschutz/avv-anthropic.md`).
+- Braucht denselben `ANTHROPIC_API_KEY` wie die KI-Verteilung. Bei Ablehnung durch Sicherheitsfilter springt automatisch ein Ersatzmodell ein (serverseitiger Fallback).
+
 ## Login
 
 Es gibt keinen fremden Anmeldedienst. 11Plan verwaltet die Konten selbst. Alle im Trainerteam heißen „Trainer“ und haben dieselben Rechte.

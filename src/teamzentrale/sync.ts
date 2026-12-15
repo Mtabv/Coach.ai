@@ -10,6 +10,7 @@
 import { abgleichen } from './merge';
 import { maskenDiktatStarten } from './maskenDiktat';
 import { kiUebungStarten } from './kiUebung';
+import { fragenPruefen } from './fragen';
 import { autorenMerken, autorenStarten, autorenStempeln } from './autoren';
 import { KLEIDUNG_BILDER } from '../dossier/kleidungBilder';
 import { betreuerAnpassen, dossierPdfStarten, kalenderAboStarten, rolle, spielerStarten, trainerZugaenge } from './rolle';
@@ -372,7 +373,7 @@ async function start() {
   kalenderAboStarten();
   if (rolle.rolle === 'spieler') { await spielerStarten((d) => anwenden(d)); return; }
   kontoKasten(st.nutzer.name);
-  if (rolle.rolle === 'betreuer') betreuerAnpassen(); else void trainerZugaenge();
+  if (rolle.rolle === 'betreuer') betreuerAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); }
   maskenDiktatStarten();
   kiUebungStarten();
   dateiStand = schnappschuss();

@@ -10,6 +10,7 @@ import {
 import { AktionsFehler, betreuerSicht, betreuerUebernehmen, dienstErinnerungen, dienstUmlegen, neueMitteilungen, spielerAktion, spielerSicht, type Daten } from './rollen.js';
 import { reinerText, type PushDienst } from './push.js';
 import { KiFehler, KI_MODELL, type KiAnfrage } from './ki.js';
+import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
 import { kalenderIcs } from './kalender.js';
 import { randomBytes } from 'node:crypto';
 
@@ -42,6 +43,8 @@ export interface Config {
   spracheUrl?: string;
   /** KI-Verteilung auf Felder (Anthropic), nur wenn ANTHROPIC_API_KEY in der .env steht. */
   ki?: (a: KiAnfrage) => Promise<Record<string, string>>;
+  /** „Frag 11Plan“: Fragen der Trainer zu den Daten (Anthropic), nur mit ANTHROPIC_API_KEY. */
+  fragen?: FragenDienst;
   /** Push-Nachrichten (Web Push); ohne: keine Benachrichtigungen. */
   push?: PushDienst;
 }
@@ -91,6 +94,23 @@ export function createHandler(db: Db, cfg: Config) {
   const clearCookie = `${COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${cfg.secureCookies ? '; Secure' : ''}`;
 
   const kiNutzung = new Map<number, number[]>();
+  const fragenNutzung = new Map<number, number[]>();
+  /** „Frag 11Plan“ ist je Konto freigeschaltet und nur für Trainer. */
+  const kiFrei = (u: User) => istTrainer(u) && !!(db.prepare('SELECT ki_frei FROM users WHERE id = ?').get(u.id) as { ki_frei: number } | undefined)?.ki_frei;
+  function requireFragen(req: IncomingMessage): User {
+    const u = requireTrainer(req);
+    if (!kiFrei(u)) throw new HttpError(403, '„Frag 11Plan“ ist für dein Konto nicht freigeschaltet. Das geht unter Einstellungen › Team & Zugänge.');
+    return u;
+  }
+  // Daten von fussball.de/FuPa stehen in der gebauten Teamzentrale; nur neu lesen, wenn die Datei neu gebaut wurde.
+  let realStand = { mtime: 0, real: null as Record<string, unknown> | null };
+  function realLesen(): Record<string, unknown> | null {
+    if (!cfg.teamzentrale || !existsSync(cfg.teamzentrale)) return null;
+    const m = statSync(cfg.teamzentrale).mtimeMs;
+    if (m !== realStand.mtime) realStand = { mtime: m, real: realAusHtml(readFileSync(cfg.teamzentrale, 'utf8')) };
+    return realStand.real;
+  }
+  const heuteIso = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(new Date());
   function currentUser(req: IncomingMessage): User | null { return userForSession(db, cookies(req)[COOKIE]); }
   function requireUser(req: IncomingMessage): User { const u = currentUser(req); if (!u) throw new HttpError(401, 'Bitte anmelden.'); return u; }
   /** Nur Trainer (volle Rechte). */
@@ -202,13 +222,24 @@ export function createHandler(db: Db, cfg: Config) {
     // ---------- Team & Zugänge: Konten des Trainerteams verwalten (nur Trainer) ----------
     if (path === '/api/team/verwaltung' && m === 'GET') {
       const ich = requireTrainer(req), jetzt = Date.now();
-      const nutzer = db.prepare(`SELECT u.id, u.name, u.email, u.role, u.created_at AS seit,
+      const nutzer = db.prepare(`SELECT u.id, u.name, u.email, u.role, u.created_at AS seit, u.ki_frei AS ki,
         (SELECT COUNT(*) FROM sessions s WHERE s.user_id = u.id AND s.expires_at > ?) AS angemeldet,
         (SELECT COUNT(*) FROM push_abos p WHERE p.user_id = u.id) AS push
         FROM users u WHERE u.role <> 'spieler' ORDER BY CASE WHEN u.role IN ('trainer','co-trainer') THEN 0 ELSE 1 END, u.name`).all(jetzt);
       const einladungen = db.prepare(`SELECT i.rowid AS id, i.role, i.expires_at AS bis, u.name AS von FROM invites i LEFT JOIN users u ON u.id = i.created_by
         WHERE i.used_at IS NULL AND i.expires_at > ? ORDER BY i.expires_at`).all(jetzt);
-      return send(res, 200, { ich: ich.id, nutzer, einladungen });
+      return send(res, 200, { ich: ich.id, nutzer, einladungen, kiBereit: !!cfg.fragen });
+    }
+    // „Frag 11Plan“ für ein Trainerkonto freischalten oder sperren (auch das eigene)
+    const teamKi = /^\/api\/team\/(\d{1,9})\/ki$/.exec(path);
+    if (teamKi && m === 'PUT') {
+      requireTrainer(req);
+      const ziel = db.prepare('SELECT id, role FROM users WHERE id = ?').get(Number(teamKi[1])) as { id: number; role: string } | undefined;
+      if (!ziel) throw new HttpError(404, 'Dieses Konto gibt es nicht.');
+      const b = await readJson(req), frei = b.frei === true;
+      if (frei && ziel.role !== 'trainer' && ziel.role !== 'co-trainer') throw new HttpError(400, '„Frag 11Plan“ gibt es nur für Trainer.');
+      db.prepare('UPDATE users SET ki_frei = ? WHERE id = ?').run(frei ? 1 : 0, ziel.id);
+      return send(res, 200, { ok: true });
     }
     const teamKonto = /^\/api\/team\/(\d{1,9})$/.exec(path);
     if (teamKonto && (m === 'PATCH' || m === 'DELETE')) {
@@ -222,7 +253,7 @@ export function createHandler(db: Db, cfg: Config) {
         const b = await readJson(req), rolle = b.rolle === 'betreuer' ? 'betreuer' : b.rolle === 'trainer' ? 'trainer' : '';
         if (!rolle) throw new HttpError(400, 'Unbekannte Rolle.');
         if (istT && rolle === 'betreuer' && trainer <= 1) throw new HttpError(400, 'Es muss mindestens ein Trainer bleiben.');
-        db.prepare('UPDATE users SET role = ? WHERE id = ?').run(rolle, id);
+        db.prepare("UPDATE users SET role = ?, ki_frei = CASE WHEN ? = 'betreuer' THEN 0 ELSE ki_frei END WHERE id = ?").run(rolle, rolle, id);
         return send(res, 200, { ok: true });
       }
       if (istT && trainer <= 1) throw new HttpError(400, 'Es muss mindestens ein Trainer bleiben.');
@@ -321,7 +352,45 @@ export function createHandler(db: Db, cfg: Config) {
     }
     if (path === '/api/ki/status' && m === 'GET') {
       requireUser(req);
-      return send(res, 200, { bereit: !!cfg.ki, modell: cfg.ki ? KI_MODELL : null });
+      const u = requireUser(req);
+      return send(res, 200, { bereit: !!cfg.ki, modell: cfg.ki ? KI_MODELL : null, fragen: !!cfg.fragen && kiFrei(u) });
+    }
+    // ---------- „Frag 11Plan“: Fragen zu den eigenen Daten, gespeichert je Trainer ----------
+    if (path === '/api/ki/fragen' && m === 'GET') {
+      const u = requireFragen(req);
+      return send(res, 200, { fragen: db.prepare('SELECT id, titel, updated_at AS am FROM ki_fragen WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT 200').all(u.id) });
+    }
+    const kiFrage = /^\/api\/ki\/fragen\/(\d{1,9})$/.exec(path);
+    if (kiFrage && (m === 'GET' || m === 'DELETE')) {
+      const u = requireFragen(req), id = Number(kiFrage[1]);
+      const row = db.prepare('SELECT id, titel, verlauf, updated_at AS am FROM ki_fragen WHERE id = ? AND user_id = ?').get(id, u.id) as { id: number; titel: string; verlauf: string; am: string } | undefined;
+      if (!row) throw new HttpError(404, 'Diese Frage gibt es nicht mehr.');
+      if (m === 'DELETE') { db.prepare('DELETE FROM ki_fragen WHERE id = ?').run(id); return send(res, 200, { ok: true }); }
+      return send(res, 200, { id: row.id, titel: row.titel, am: row.am, verlauf: JSON.parse(row.verlauf) });
+    }
+    if (path === '/api/ki/fragen' && m === 'POST') {
+      const u = requireFragen(req);
+      if (!cfg.fragen) throw new HttpError(503, 'KI noch nicht eingerichtet: ANTHROPIC_API_KEY fehlt in deploy/.env.');
+      // Schutz vor Kosten: höchstens 40 Fragen je Trainer und Stunde.
+      const stunde = Date.now() - 3600e3, l = (fragenNutzung.get(u.id) ?? []).filter((t) => t > stunde);
+      if (l.length >= 40) throw new HttpError(429, 'Stundengrenze für Fragen erreicht. Bitte später erneut.');
+      fragenNutzung.set(u.id, [...l, Date.now()]);
+      const b = await readJson(req), frage = str(b.frage, 'Frage', 4000);
+      const id = typeof b.id === 'number' ? b.id : null;
+      const alt = id ? db.prepare('SELECT id, titel, verlauf, nachrichten FROM ki_fragen WHERE id = ? AND user_id = ?').get(id, u.id) as { id: number; titel: string; verlauf: string; nachrichten: string } | undefined : undefined;
+      if (id && !alt) throw new HttpError(404, 'Diese Frage gibt es nicht mehr.');
+      let erg;
+      try {
+        erg = await cfg.fragen(alt ? JSON.parse(alt.nachrichten) as Nachricht[] : [], frage, () => ({ daten: tzDaten().daten, real: realLesen(), heute: heuteIso() }));
+      } catch (e) {
+        if (e instanceof KiFehler) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+      const verlauf = [...(alt ? JSON.parse(alt.verlauf) as unknown[] : []), { frage, antwort: erg.antwort, am: new Date().toISOString() }];
+      let neueId = alt?.id ?? 0;
+      if (alt) db.prepare("UPDATE ki_fragen SET verlauf = ?, nachrichten = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(verlauf), JSON.stringify(erg.nachrichten), alt.id);
+      else neueId = Number(db.prepare('INSERT INTO ki_fragen (user_id, titel, verlauf, nachrichten) VALUES (?, ?, ?, ?)').run(u.id, frage.replace(/\s+/g, ' ').slice(0, 90), JSON.stringify(verlauf), JSON.stringify(erg.nachrichten)).lastInsertRowid);
+      return send(res, 200, { id: neueId, titel: alt?.titel ?? frage.replace(/\s+/g, ' ').slice(0, 90), verlauf });
     }
     if (path === '/api/ki/verteilen' && m === 'POST') {
       const u = requireStab(req);

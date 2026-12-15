@@ -6,6 +6,8 @@
  * - Betreuer: Kalender, Training (nur ansehen), Kader, Spielersicht; keine Spieltagsvorbereitung, Noten, Gespräche.
  * - Trainer: alles, dazu „Spieler-Zugänge“ (persönliche Links) im Kader.
  */
+import { fragenPruefen } from './fragen';
+
 type Obj = Record<string, unknown>;
 export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler'; pid: string | null; name: string }
 export const rolle: Rolle = (window as unknown as { __11plan?: Rolle }).__11plan ?? { rolle: 'trainer', pid: null, name: '' };
@@ -222,9 +224,9 @@ function zugaengeKarte() {
 // Trainer: Team & Zugänge (Trainer und Betreuer verwalten, offene Einladungen)
 // =====================================================================================================
 
-interface Konto { id: number; name: string; email: string; role: string; seit: string; angemeldet: number; push: number }
+interface Konto { id: number; name: string; email: string; role: string; seit: string; angemeldet: number; push: number; ki?: number }
 interface Einladung { id: number; role: string; bis: number; von: string | null }
-let team: { ich: number; nutzer: Konto[]; einladungen: Einladung[] } | null = null;
+let team: { ich: number; nutzer: Konto[]; einladungen: Einladung[]; kiBereit?: boolean } | null = null;
 let neueEinladung = '';
 const istTrainerRolle = (r: string) => r === 'trainer' || r === 'co-trainer';
 
@@ -254,10 +256,10 @@ function teamKarte() {
   const zeile = (n: Konto) => {
     const ich = n.id === t.ich, tr = istTrainerRolle(n.role);
     return `<div class="zg tz-konto"><span class="posb">${tr ? 'TR' : 'BT'}</span><span><b>${esc(n.name)}</b>${ich ? ' <span class="pill">du</span>' : ''}<span class="note"> · ${esc(n.email)} · ${n.angemeldet ? 'angemeldet' : 'nicht angemeldet'}${n.push ? ' · 🔔' : ''}</span></span>
-      <span class="row" style="gap:6px;flex-wrap:nowrap">${ich ? '<span class="note">eigenes Konto</span>' : `<select class="f" data-tzrolle="${n.id}" aria-label="Rolle von ${esc(n.name)}"><option value="trainer"${tr ? ' selected' : ''}>Trainer</option><option value="betreuer"${tr ? '' : ' selected'}>Betreuer</option></select><button class="ib" data-tzweg="${n.id}" data-tzname="${esc(n.name)}" title="Zugang entfernen" aria-label="Zugang von ${esc(n.name)} entfernen">✕</button>`}</span></div>`;
+      <span class="row" style="gap:6px;flex-wrap:nowrap">${tr && t.kiBereit ? `<label class="note tz-ki" title="Zugang zum KI-Bereich „Frag 11Plan“"><input type="checkbox" data-tzki="${n.id}" ${n.ki ? 'checked' : ''}> Frag 11Plan</label>` : ''}${ich ? '<span class="note">eigenes Konto</span>' : `<select class="f" data-tzrolle="${n.id}" aria-label="Rolle von ${esc(n.name)}"><option value="trainer"${tr ? ' selected' : ''}>Trainer</option><option value="betreuer"${tr ? '' : ' selected'}>Betreuer</option></select><button class="ib" data-tzweg="${n.id}" data-tzname="${esc(n.name)}" title="Zugang entfernen" aria-label="Zugang von ${esc(n.name)} entfernen">✕</button>`}</span></div>`;
   };
   karte.innerHTML = `<summary><b>Team &amp; Zugänge</b> <span class="note">· ${trainer.length} Trainer · ${betreuer.length} Betreuer${t.einladungen.length ? ` · ${t.einladungen.length} offene Einladung${t.einladungen.length > 1 ? 'en' : ''}` : ''}</span></summary>
-    <p class="sub"><b>Trainer</b> sehen und bearbeiten alles. <b>Betreuer</b> sehen Kalender, Training (nur ansehen), Kader und Spielersicht – keine Noten, Gespräche, Bewertungen oder Spieltagsvorbereitung. Eine geänderte Rolle gilt beim nächsten Öffnen der Seite. Spieler bekommen ihren persönlichen Link im Kader bei „Spieler-Zugänge“.</p>
+    <p class="sub"><b>Trainer</b> sehen und bearbeiten alles. <b>Betreuer</b> sehen Kalender, Training (nur ansehen), Kader und Spielersicht – keine Noten, Gespräche, Bewertungen oder Spieltagsvorbereitung. Eine geänderte Rolle gilt beim nächsten Öffnen der Seite. Spieler bekommen ihren persönlichen Link im Kader bei „Spieler-Zugänge“.${t.kiBereit ? ' Mit dem Haken <b>Frag 11Plan</b> schaltest du einzelnen Trainern den KI-Bereich frei, in dem man Fragen an die eigenen Daten stellt (Trainingsbeteiligung, Spiele, Noten, Gespräche, Verletzungen).' : ''}</p>
     <div class="zg-liste">${[...trainer, ...betreuer].map(zeile).join('')}</div>
     <div class="row" style="gap:6px;margin-top:10px"><button class="btn small ghost" data-tzneu="trainer">+ Trainer einladen</button><button class="btn small ghost" data-tzneu="betreuer">+ Betreuer einladen</button></div>
     ${neueEinladung ? `<div class="zg-link"><input type="text" readonly value="${esc(neueEinladung)}" aria-label="Einladungslink"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hier ist deine Einladung zu 11Plan (7 Tage und nur einmal gültig): ' + neueEinladung)}">Per WhatsApp</a></div><p class="note">Link kopiert. Er gilt 7 Tage und nur einmal.</p>` : ''}
@@ -267,6 +269,14 @@ function teamKarte() {
   if (rechte) rechte.before(karte); else main.append(karte);
   const neu = async () => { await teamLaden(); karte.remove(); teamKarte(); };
   karte.addEventListener('change', async (e) => {
+    const ki = (e.target as HTMLElement).closest<HTMLInputElement>('[data-tzki]');
+    if (ki) {
+      if (await teamAnfrage(`/api/team/${ki.dataset.tzki}/ki`, 'PUT', { frei: ki.checked })) {
+        hinweis(ki.checked ? 'Frag 11Plan freigeschaltet.' : 'Frag 11Plan gesperrt.');
+        if (Number(ki.dataset.tzki) === t.ich) void fragenPruefen();
+      }
+      await neu(); return;
+    }
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-tzrolle]'); if (!sel) return;
     const n = t.nutzer.find((x) => x.id === Number(sel.dataset.tzrolle));
     if (!confirm(`${n?.name ?? 'Diese Person'} wird ${sel.value === 'trainer' ? 'Trainer und sieht dann alles' : 'Betreuer und sieht dann keine Noten, Gespräche und Spieltagsvorbereitung'}. Fortfahren?`)) { sel.value = istTrainerRolle(n?.role ?? '') ? 'trainer' : 'betreuer'; return; }

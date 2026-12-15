@@ -99,6 +99,18 @@ const MIGRATIONS: string[] = [
      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
      created_at INTEGER NOT NULL
    );`,
+  // „Frag 11Plan“: Freigabe je Konto (nur Trainer) und gespeicherte Fragen mit ganzem Verlauf.
+  `ALTER TABLE users ADD COLUMN ki_frei INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE ki_fragen (
+     id INTEGER PRIMARY KEY,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     titel TEXT NOT NULL,
+     verlauf TEXT NOT NULL,
+     nachrichten TEXT NOT NULL,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );
+   CREATE INDEX ki_fragen_user ON ki_fragen(user_id, updated_at);`,
 ];
 
 export function openDb(file: string): Db {

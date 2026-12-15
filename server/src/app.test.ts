@@ -23,7 +23,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => upstream.listen(0, r));
   const up = upstream.address() as { port: number };
   writeFileSync(join(dir, 'tz.html'), '<!doctype html><html lang="de"><head><link href="https://fonts.googleapis.com/css2?x" rel="stylesheet"></head><body><aside class="side">Teamzentrale</aside></body></html>');
-  server = createServer(createHandler(db, { aktualisierenDatei: join(dir, 'neu-bauen'), teamzentrale: join(dir, 'tz.html'), publicDir: dir, setupToken: 'einrichten-123', datendienstUrl: `http://127.0.0.1:${up.port}`, datendienstKey: 'geheim', spracheUrl: `http://127.0.0.1:${up.port}`, ki: async (a) => ({ aufbau: `${a.felder.length} Felder: ${a.text}` }), secureCookies: false, publicUrl: 'https://coach.example.de', dossierOrdner: join(dir, 'dossiers') }));
+  server = createServer(createHandler(db, { aktualisierenDatei: join(dir, 'neu-bauen'), teamzentrale: join(dir, 'tz.html'), publicDir: dir, setupToken: 'einrichten-123', datendienstUrl: `http://127.0.0.1:${up.port}`, datendienstKey: 'geheim', spracheUrl: `http://127.0.0.1:${up.port}`, ki: async (a) => ({ aufbau: `${a.felder.length} Felder: ${a.text}` }), fragen: async (bisher, frage, quelle) => ({ antwort: `Antwort ${bisher.length / 2 + 1}: ${frage} (${Object.keys(quelle().daten).length} Bereiche)`, nachrichten: [...bisher, { role: 'user', content: frage }, { role: 'assistant', content: 'ok' }] }), secureCookies: false, publicUrl: 'https://coach.example.de', dossierOrdner: join(dir, 'dossiers') }));
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
@@ -277,6 +277,38 @@ describe('Server', () => {
     const neu = await call('/api/kalender/link', { method: 'POST', jar: trainer, body: { neu: true } });
     expect(neu.json.https).not.toBe(l.json.https);
     expect((await fetch(base + pfad)).status).toBe(404);
+  });
+
+  it('Frag 11Plan: nur nach Freigabe, Fragen werden je Trainer gespeichert und fortgesetzt', async () => {
+    const v = await call('/api/team/verwaltung', { jar: trainer });
+    const ich = v.json.ich, bt = v.json.nutzer.find((n: { role: string }) => n.role === 'betreuer');
+    expect(v.json.kiBereit).toBe(true);
+    expect(v.json.nutzer.find((n: { id: number }) => n.id === ich).ki).toBe(0);
+    expect((await call('/api/ki/status', { jar: trainer })).json.fragen).toBe(false);
+    expect((await call('/api/ki/fragen', { jar: trainer })).status).toBe(403);
+    // Betreuer bekommen keine Freigabe
+    if (bt) expect((await call(`/api/team/${bt.id}/ki`, { method: 'PUT', jar: trainer, body: { frei: true } })).status).toBe(400);
+    expect((await call('/api/team/999999/ki', { method: 'PUT', jar: trainer, body: { frei: true } })).status).toBe(404);
+    // Eigenes Konto freischalten
+    expect((await call(`/api/team/${ich}/ki`, { method: 'PUT', jar: trainer, body: { frei: true } })).status).toBe(200);
+    expect((await call('/api/ki/status', { jar: trainer })).json.fragen).toBe(true);
+    const f1 = await call('/api/ki/fragen', { method: 'POST', jar: trainer, body: { frage: 'Wie oft war Luis freitags da?' } });
+    expect(f1.status).toBe(200);
+    expect(f1.json.titel).toBe('Wie oft war Luis freitags da?');
+    expect(f1.json.verlauf[0].antwort).toMatch(/^Antwort 1: Wie oft war Luis freitags da\? \(\d+ Bereiche\)$/);
+    // Nachfrage im selben Verlauf
+    const f2 = await call('/api/ki/fragen', { method: 'POST', jar: trainer, body: { id: f1.json.id, frage: 'Und dienstags?' } });
+    expect(f2.json.verlauf.map((x: { antwort: string }) => x.antwort.split(':')[0])).toEqual(['Antwort 1', 'Antwort 2']);
+    const liste = (await call('/api/ki/fragen', { jar: trainer })).json.fragen;
+    expect(liste).toHaveLength(1);
+    expect((await call(`/api/ki/fragen/${f1.json.id}`, { jar: trainer })).json.verlauf).toHaveLength(2);
+    // Andere Trainer sehen fremde Fragen nicht
+    expect((await call(`/api/ki/fragen/${f1.json.id}`, { jar: co })).status).toBe(403);
+    expect((await call(`/api/ki/fragen/${f1.json.id}`, { method: 'DELETE', jar: trainer })).status).toBe(200);
+    expect((await call('/api/ki/fragen', { jar: trainer })).json.fragen).toEqual([]);
+    // Sperren
+    expect((await call(`/api/team/${ich}/ki`, { method: 'PUT', jar: trainer, body: { frei: false } })).status).toBe(200);
+    expect((await call('/api/ki/fragen', { jar: trainer })).status).toBe(403);
   });
 
   it('liefert das Frontend aus und lässt keine Pfade außerhalb zu', async () => {
