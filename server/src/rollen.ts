@@ -23,7 +23,7 @@ const nur = (o: unknown, keys: string[]): Obj => { const out: Obj = {}; if (isOb
 /** Listen, die der Betreuer sieht (Rest ist trainerintern). */
 const BETREUER_LISTEN = ['absences', 'settings', 'blocks', 'exercises', 'exNotes', 'unitNotes', 'units', 'events', 'GAMES', 'duties', 'EXD', 'principles', 'planHistory'];
 /** Teile von state, die der Betreuer sieht. */
-const BETREUER_STATE = ['att', 'guests', 'rides', 'notices', 'squad', 'released', 'plan', 'travel', 'autoUmgelegt', 'pv', 'review', 'trRating', 'kitPhoto', 'imgs'];
+const BETREUER_STATE = ['inaktiv', 'att', 'guests', 'rides', 'notices', 'squad', 'released', 'plan', 'travel', 'autoUmgelegt', 'pv', 'review', 'trRating', 'kitPhoto', 'imgs'];
 /** Davon darf der Betreuer ändern: */
 const BETREUER_SCHREIBT_LISTEN = ['absences', 'events', 'duties'];
 const BETREUER_SCHREIBT_STATE = ['att', 'guests', 'rides', 'notices', 'squad', 'autoUmgelegt'];
@@ -248,7 +248,8 @@ export function dienstUmlegen(daten: Daten, heute: string, now = new Date()): Da
     for (const alt of (x.who as string[]).filter((p) => abwesendAm(d, p, heute))) {
       const k = `${x.id}|${heute}|${alt}`;
       if (erledigt[k]) continue;
-      const frei = kader.filter((p) => !(x.who as string[]).includes(p) && !abwesendAm(d, p, heute));
+      const inaktiv = (isObj(d.state.inaktiv) ? d.state.inaktiv : {}) as Obj;
+      const frei = kader.filter((p) => !(x.who as string[]).includes(p) && !abwesendAm(d, p, heute) && !(typeof inaktiv[p] === 'string' && heute >= (inaktiv[p] as string)));
       if (!frei.length) continue;
       let h = 0; for (const c of k) h = (h * 31 + c.charCodeAt(0)) >>> 0;
       const neu = frei[h % frei.length];

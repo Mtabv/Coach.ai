@@ -38,6 +38,16 @@ const QUELLE: Quelle = {
   },
 };
 
+describe('Inaktive Spieler', () => {
+  it('zählen bis zum Vortag normal, ab dem Datum nicht mehr', () => {
+    const q: Quelle = { ...QUELLE, daten: { ...QUELLE.daten, state: { ...(QUELLE.daten.state as object), inaktiv: { 'p-tom-berg': '2026-12-01' } } } };
+    const db = datenbankBauen(q);
+    const tom = sqlAusfuehren(db, "SELECT GROUP_CONCAT(termin_id) FROM (SELECT termin_id FROM teilnahme WHERE spieler_id = 'p-tom-berg' ORDER BY termin_id)").trim().split('\n')[2];
+    expect(tom).toBe('e1,e2,g1,v1');
+    expect(sqlAusfuehren(db, "SELECT inaktiv_ab FROM spieler WHERE id = 'p-tom-berg'")).toContain('2026-12-01');
+  });
+});
+
 describe('Daten für Frag 11Plan', () => {
   const db = datenbankBauen(QUELLE);
   const zahl = (sql: string) => Number(sqlAusfuehren(db, sql).trim().split('\n')[2]);

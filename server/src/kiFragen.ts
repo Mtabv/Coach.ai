@@ -27,7 +27,7 @@ export interface Quelle { daten: Obj; real?: Obj | null; heute: string }
 // ---------------------------------------------------------------- Tabellen
 
 const SCHEMA = `
-CREATE TABLE spieler (id TEXT PRIMARY KEY, name TEXT, position TEXT, rueckennummer TEXT);
+CREATE TABLE spieler (id TEXT PRIMARY KEY, name TEXT, position TEXT, rueckennummer TEXT, inaktiv_ab TEXT);
 CREATE TABLE termine (id TEXT PRIMARY KEY, datum TEXT, wochentag TEXT, uhrzeit TEXT, art TEXT, titel TEXT, gegner TEXT, heimspiel INTEGER,
   ergebnis TEXT, tore_wir INTEGER, tore_gegner INTEGER, wettbewerb TEXT, spielart TEXT, spieltag INTEGER, ort TEXT, einheit TEXT, schwerpunkt TEXT, vergangen INTEGER);
 CREATE TABLE teilnahme (termin_id TEXT, spieler_id TEXT, dabei INTEGER, grund TEXT, quelle TEXT);
@@ -43,9 +43,9 @@ CREATE TABLE spieler_statistik (spieler_id TEXT, spieler_name TEXT, einsaetze IN
 
 /** Beschreibung der Tabellen für Claude (steht im Werkzeug, bleibt bei jeder Anfrage gleich). */
 export const TABELLEN_TEXT = `Tabellen (SQLite):
-- spieler(id, name, position, rueckennummer): aktueller Kader. position: TW, ABW, MF, ST.
+- spieler(id, name, position, rueckennummer, inaktiv_ab): aktueller Kader. position: TW, ABW, MF, ST. inaktiv_ab 'JJJJ-MM-TT' oder leer: ab diesem Tag gehört der Spieler nicht mehr zum aktiven Kader (davor zählt er normal). Für „aktuelle Spieler“ nur inaktiv_ab IS NULL OR inaktiv_ab > heute.
 - termine(id, datum 'JJJJ-MM-TT', wochentag z. B. 'Freitag', uhrzeit, art 'Training'|'Spiel'|'Termin', titel, gegner, heimspiel 0/1, ergebnis aus unserer Sicht z. B. '3:1', tore_wir, tore_gegner, wettbewerb z. B. 'Gruppenliga, 7. Spieltag', spielart 'liga'|'pokal'|'test', spieltag, ort, einheit (Name der Trainingseinheit), schwerpunkt (Prinzip), vergangen 0/1 (1 = heute oder früher)).
-- teilnahme(termin_id, spieler_id, dabei 0/1, grund, quelle): eine Zeile je Spieler und Termin. quelle: 'Absage' (vom Trainerteam eingetragen), 'Abwesenheit' (eingetragener Zeitraum), 'Zusage' (ausdrücklich dabei) oder 'keine Absage' (Standard: dabei).
+- teilnahme(termin_id, spieler_id, dabei 0/1, grund, quelle): eine Zeile je Spieler und Termin (nur Spieler, die an dem Tag aktiv sind). quelle: 'Absage' (vom Trainerteam eingetragen), 'Abwesenheit' (eingetragener Zeitraum), 'Zusage' (ausdrücklich dabei) oder 'keine Absage' (Standard: dabei).
 - gastspieler(termin_id, name, mannschaft, notiz): Gäste im Training.
 - abwesenheiten(spieler_id, von, bis, grund, verletzung 0/1).
 - noten(termin_id, spieler_id, note, note_zahl): Spielernoten aus der Nachbereitung (Schulnoten, kleiner ist besser).
@@ -71,8 +71,9 @@ export function datenbankBauen(q: Quelle): DatabaseSync {
   const realSpieler = arr(real.players);
   const perName = new Map(realSpieler.map((p) => [falten(String(p.name ?? '')), p]));
   const idVonName = new Map(Object.entries(kader).map(([id, n]) => [falten(String(n)), id]));
-  const spielerIns = ins('spieler', 4);
-  for (const [id, name] of Object.entries(kader)) { const r = perName.get(falten(String(name))); spielerIns.run(id, String(name), s(r?.pos), s(r?.nr)); }
+  const inaktiv = isObj(st.inaktiv) ? (st.inaktiv as Obj) : {};
+  const spielerIns = ins('spieler', 5);
+  for (const [id, name] of Object.entries(kader)) { const r = perName.get(falten(String(name))); spielerIns.run(id, String(name), s(r?.pos), s(r?.nr), s(inaktiv[id])); }
   const statIns = ins('spieler_statistik', 8);
   for (const p of realSpieler) statIns.run(idVonName.get(falten(String(p.name ?? ''))) ?? null, s(p.name), Number(p.apps) || 0, Number(p.mins) || 0, Number(p.kader) || 0, Number(p.starts) || 0, Number(p.goals) || 0, Number(p.assists) || 0);
 
@@ -97,6 +98,7 @@ export function datenbankBauen(q: Quelle): DatabaseSync {
     if (!ART[String(e.type)]) continue;
     const m = isObj(att[String(e.id)]) ? (att[String(e.id)] as Obj) : {};
     for (const pid of Object.keys(kader)) {
+      if (typeof inaktiv[pid] === 'string' && (e.date as string) >= (inaktiv[pid] as string)) continue;
       const t = isObj(m[pid]) ? (m[pid] as Obj) : null;
       if (t?.s === 'ja') { teilIns.run(String(e.id), pid, 1, null, 'Zusage'); continue; }
       if (t?.s === 'nein') { teilIns.run(String(e.id), pid, 0, s(t.why) ?? 'ohne Angabe', 'Absage'); continue; }
