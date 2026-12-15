@@ -320,10 +320,15 @@ export function fragenDienst(apiKey: string, baseURL?: string): FragenDienst {
 }
 
 function kiFehlerAus(e: unknown): KiFehler {
+  // Originalmeldung von Anthropic ins Server-Protokoll (docker compose logs app), ohne Schlüssel oder Daten
+  if (e instanceof Anthropic.APIError) console.error(`Anthropic-Fehler ${e.status ?? ''}: ${String(e.message).slice(0, 300)}`);
+  const text = e instanceof Error ? e.message.toLowerCase() : '';
+  if (/credit balance|billing|purchase credits/.test(text)) return new KiFehler(503, 'Das Guthaben bei Anthropic ist aufgebraucht. Bitte in der Anthropic-Konsole unter „Billing“ aufladen, danach geht die KI sofort wieder.');
+  if (/spend limit|usage limit|workspace limit|monthly limit/.test(text)) return new KiFehler(503, 'Das Ausgabenlimit bei Anthropic ist erreicht. Bitte in der Anthropic-Konsole unter „Limits“ erhöhen, danach geht die KI sofort wieder.');
   if (e instanceof Anthropic.AuthenticationError) return new KiFehler(503, 'Der API-Schlüssel von Anthropic ist ungültig oder abgelaufen. Bitte in deploy/.env prüfen.');
   if (e instanceof Anthropic.PermissionDeniedError) return new KiFehler(503, 'Anthropic hat die Anfrage abgelehnt (Berechtigung). Bitte das Konto prüfen.');
   if (e instanceof Anthropic.RateLimitError) return new KiFehler(429, 'Zu viele KI-Anfragen gerade. Bitte in einer Minute erneut.');
-  if (e instanceof Anthropic.BadRequestError) return new KiFehler(502, 'Anthropic hat die Anfrage nicht angenommen. Oft ist das Guthaben aufgebraucht oder das Monatslimit erreicht – bitte in der Konsole prüfen.');
+  if (e instanceof Anthropic.BadRequestError) return new KiFehler(502, `Anthropic hat die Anfrage nicht angenommen. Oft ist das Guthaben aufgebraucht oder das Monatslimit erreicht – bitte in der Konsole prüfen. (Meldung von Anthropic: ${String((e as Error).message).replace(/^\d{3}\s*/, '').slice(0, 200)})`);
   return new KiFehler(502, 'Die KI ist gerade nicht erreichbar. Bitte später erneut.');
 }
 
