@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { markdown } from './fragen';
 
-describe('Frag 11Plan: Antwort-Darstellung', () => {
+describe('11Plan KI: Antwort-Darstellung', () => {
   it('zeigt Tabellen, Listen und Hervorhebungen und escaped HTML', () => {
     const html = markdown('## Hinrunde\n\n| Spieltag | Gegner | Ergebnis |\n|---|---|---|\n| 1 | KSV <b>II</b> | **2:1** |\n\n- Luis: 9 von 12\n- Tim\n\n_Gezählt aus 12 Freitagstrainings._');
     expect(html).toContain('<h4>Hinrunde</h4>');

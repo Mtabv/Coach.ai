@@ -11,6 +11,7 @@ import { AktionsFehler, betreuerSicht, betreuerUebernehmen, dienstErinnerungen, 
 import { reinerText, type PushDienst } from './push.js';
 import { KiFehler, KI_MODELL, type KiAnfrage } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
+import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
 import { kalenderIcs } from './kalender.js';
 import { aenderungenErmitteln, beschreiben, gleich, lesen, setzen, type Schritt } from './protokoll.js';
 import { randomBytes } from 'node:crypto';
@@ -44,7 +45,7 @@ export interface Config {
   spracheUrl?: string;
   /** KI-Verteilung auf Felder (Anthropic), nur wenn ANTHROPIC_API_KEY in der .env steht. */
   ki?: (a: KiAnfrage) => Promise<Record<string, string>>;
-  /** „Frag 11Plan“: Fragen der Trainer zu den Daten (Anthropic), nur mit ANTHROPIC_API_KEY. */
+  /** „11Plan KI“: Fragen der Trainer zu den Daten (Anthropic), nur mit ANTHROPIC_API_KEY. */
   fragen?: FragenDienst;
   /** Push-Nachrichten (Web Push); ohne: keine Benachrichtigungen. */
   push?: PushDienst;
@@ -96,11 +97,11 @@ export function createHandler(db: Db, cfg: Config) {
 
   const kiNutzung = new Map<number, number[]>();
   const fragenNutzung = new Map<number, number[]>();
-  /** „Frag 11Plan“ ist je Konto freigeschaltet und nur für Trainer. */
+  /** „11Plan KI“ ist je Konto freigeschaltet und nur für Trainer. */
   const kiFrei = (u: User) => istTrainer(u) && !!(db.prepare('SELECT ki_frei FROM users WHERE id = ?').get(u.id) as { ki_frei: number } | undefined)?.ki_frei;
   function requireFragen(req: IncomingMessage): User {
     const u = requireTrainer(req);
-    if (!kiFrei(u)) throw new HttpError(403, '„Frag 11Plan“ ist für dein Konto nicht freigeschaltet. Das geht unter Einstellungen › Team & Zugänge.');
+    if (!kiFrei(u)) throw new HttpError(403, '„11Plan KI“ ist für dein Konto nicht freigeschaltet. Das geht unter Einstellungen › Team & Zugänge.');
     return u;
   }
   // Daten von fussball.de/FuPa stehen in der gebauten Teamzentrale; nur neu lesen, wenn die Datei neu gebaut wurde.
@@ -259,14 +260,14 @@ export function createHandler(db: Db, cfg: Config) {
         WHERE i.used_at IS NULL AND i.expires_at > ? ORDER BY i.expires_at`).all(jetzt);
       return send(res, 200, { ich: ich.id, nutzer, einladungen, kiBereit: !!cfg.fragen });
     }
-    // „Frag 11Plan“ für ein Trainerkonto freischalten oder sperren (auch das eigene)
+    // „11Plan KI“ für ein Trainerkonto freischalten oder sperren (auch das eigene)
     const teamKi = /^\/api\/team\/(\d{1,9})\/ki$/.exec(path);
     if (teamKi && m === 'PUT') {
       requireTrainer(req);
       const ziel = db.prepare('SELECT id, role FROM users WHERE id = ?').get(Number(teamKi[1])) as { id: number; role: string } | undefined;
       if (!ziel) throw new HttpError(404, 'Dieses Konto gibt es nicht.');
       const b = await readJson(req), frei = b.frei === true;
-      if (frei && ziel.role !== 'trainer' && ziel.role !== 'co-trainer') throw new HttpError(400, '„Frag 11Plan“ gibt es nur für Trainer.');
+      if (frei && ziel.role !== 'trainer' && ziel.role !== 'co-trainer') throw new HttpError(400, '„11Plan KI“ gibt es nur für Trainer.');
       db.prepare('UPDATE users SET ki_frei = ? WHERE id = ?').run(frei ? 1 : 0, ziel.id);
       return send(res, 200, { ok: true });
     }
@@ -384,7 +385,7 @@ export function createHandler(db: Db, cfg: Config) {
       const u = requireUser(req);
       return send(res, 200, { bereit: !!cfg.ki, modell: cfg.ki ? KI_MODELL : null, fragen: !!cfg.fragen && kiFrei(u) });
     }
-    // ---------- „Frag 11Plan“: Fragen zu den eigenen Daten, gespeichert je Trainer ----------
+    // ---------- „11Plan KI“: Fragen zu den eigenen Daten, gespeichert je Trainer ----------
     // ---------- Änderungsprotokoll ----------
     if (path === '/api/aenderungen' && m === 'GET') {
       requireTrainer(req);
@@ -425,6 +426,41 @@ export function createHandler(db: Db, cfg: Config) {
       }
       throw new HttpError(409, 'Gerade wird viel gespeichert. Bitte gleich nochmal.');
     }
+    // Vorschläge von 11Plan KI zu einer Liste von Kennungen (für die Karten unter den Antworten)
+    type VRow = { id: number; titel: string; schritte: string; mitteilung: string | null; status: string; gruppe: number | null };
+    const vorschlaegeLesen = (uid: number, verlauf: { vorschlaege?: number[] }[]) => {
+      const ids = verlauf.flatMap((x) => x.vorschlaege ?? []), out: Record<number, unknown> = {};
+      for (const vid of ids) {
+        const r = db.prepare('SELECT id, titel, schritte, mitteilung, status, gruppe FROM ki_vorschlaege WHERE id = ? AND user_id = ?').get(vid, uid) as VRow | undefined;
+        if (r) { const j = JSON.parse(r.schritte) as { vorschau: Vorschau }; out[r.id] = { id: r.id, titel: r.titel, ...j.vorschau, mitteilung: r.mitteilung, status: r.status }; }
+      }
+      return out;
+    };
+    const kiVorschlag = /^\/api\/ki\/vorschlaege\/(\d{1,9})\/(ausfuehren|verwerfen)$/.exec(path);
+    if (kiVorschlag && m === 'POST') {
+      const u = requireFragen(req), vid = Number(kiVorschlag[1]), b = await readJson(req);
+      const r = db.prepare('SELECT id, titel, schritte, mitteilung, status, gruppe FROM ki_vorschlaege WHERE id = ? AND user_id = ?').get(vid, u.id) as VRow | undefined;
+      if (!r) throw new HttpError(404, 'Diesen Vorschlag gibt es nicht mehr.');
+      if (r.status !== 'offen') throw new HttpError(409, r.status === 'ausgefuehrt' ? 'Dieser Vorschlag wurde schon ausgeführt.' : 'Dieser Vorschlag wurde verworfen.');
+      if (kiVorschlag[2] === 'verwerfen') { db.prepare("UPDATE ki_vorschlaege SET status = 'verworfen' WHERE id = ?").run(vid); return send(res, 200, { status: 'verworfen' }); }
+      const { vorschlag, vorschau } = JSON.parse(r.schritte) as { vorschlag: Vorschlag; vorschau: Vorschau };
+      // Bei Datenänderungen entscheidet der Trainer immer ausdrücklich, ob das Team eine Nachricht bekommt.
+      if (vorschau.aendertDaten && !('team' in b)) throw new HttpError(400, 'Bitte entscheiden, ob das Team benachrichtigt wird.');
+      const team = typeof b.team === 'string' && b.team.trim() ? b.team.trim().slice(0, 1500) : null;
+      const texte: Record<number, string> = {};
+      if (b.texte && typeof b.texte === 'object') for (const [k, v] of Object.entries(b.texte as Record<string, unknown>)) if (typeof v === 'string') texte[Number(k)] = v.slice(0, 1500);
+      for (let versuch = 0; versuch < 3; versuch++) {
+        const t = tzDaten(), heute = heuteIso();
+        let neu: Daten;
+        try { vorschlagPruefen(vorschlag, t.daten, heute); neu = vorschlagAnwenden(vorschlag, t.daten, heute, team, texte); }
+        catch (e) { if (e instanceof VorschlagsFehler) throw new HttpError(409, `Inzwischen hat sich etwas geändert: ${e.message} Bitte 11Plan KI noch einmal fragen.`); throw e; }
+        if ((docLesen('teamzentrale')?.version ?? 0) !== t.version) continue;
+        const v = docSchreiben('teamzentrale', { basis: t.basis, daten: neu }, u.id, t.version, { quelle: 'ki', titel: `11Plan KI: ${r.titel}` });
+        db.prepare("UPDATE ki_vorschlaege SET status = 'ausgefuehrt', gruppe = ? WHERE id = ?").run(v, vid);
+        return send(res, 200, { status: 'ausgefuehrt', version: v });
+      }
+      throw new HttpError(409, 'Gerade wird viel gespeichert. Bitte gleich nochmal.');
+    }
     if (path === '/api/ki/fragen' && m === 'GET') {
       const u = requireFragen(req);
       return send(res, 200, { fragen: db.prepare('SELECT id, titel, updated_at AS am FROM ki_fragen WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT 200').all(u.id) });
@@ -435,7 +471,8 @@ export function createHandler(db: Db, cfg: Config) {
       const row = db.prepare('SELECT id, titel, verlauf, updated_at AS am FROM ki_fragen WHERE id = ? AND user_id = ?').get(id, u.id) as { id: number; titel: string; verlauf: string; am: string } | undefined;
       if (!row) throw new HttpError(404, 'Diese Frage gibt es nicht mehr.');
       if (m === 'DELETE') { db.prepare('DELETE FROM ki_fragen WHERE id = ?').run(id); return send(res, 200, { ok: true }); }
-      return send(res, 200, { id: row.id, titel: row.titel, am: row.am, verlauf: JSON.parse(row.verlauf) });
+      const verlauf = JSON.parse(row.verlauf) as { vorschlaege?: number[] }[];
+      return send(res, 200, { id: row.id, titel: row.titel, am: row.am, verlauf, vorschlaege: vorschlaegeLesen(u.id, verlauf) });
     }
     if (path === '/api/ki/fragen' && m === 'POST') {
       const u = requireFragen(req);
@@ -449,17 +486,35 @@ export function createHandler(db: Db, cfg: Config) {
       const alt = id ? db.prepare('SELECT id, titel, verlauf, nachrichten FROM ki_fragen WHERE id = ? AND user_id = ?').get(id, u.id) as { id: number; titel: string; verlauf: string; nachrichten: string } | undefined : undefined;
       if (id && !alt) throw new HttpError(404, 'Diese Frage gibt es nicht mehr.');
       let erg;
+      const neueVorschlaege: number[] = [];
       try {
-        erg = await cfg.fragen(alt ? JSON.parse(alt.nachrichten) as Nachricht[] : [], frage, () => ({ daten: tzDaten().daten, real: realLesen(), heute: heuteIso() }));
+        erg = await cfg.fragen(alt ? JSON.parse(alt.nachrichten) as Nachricht[] : [], frage, () => {
+          const daten = tzDaten().daten, heute = heuteIso();
+          return {
+            daten, real: realLesen(), heute,
+            vorschlagen: (eingabe: unknown) => {
+              try {
+                const { vorschlag, vorschau } = vorschlagPruefen(eingabe, daten, heute);
+                const vid = Number(db.prepare('INSERT INTO ki_vorschlaege (user_id, frage_id, titel, schritte, mitteilung) VALUES (?, ?, ?, ?, ?)').run(u.id, alt?.id ?? null, vorschlag.titel, JSON.stringify({ vorschlag, vorschau }), vorschlag.mitteilung ?? null).lastInsertRowid);
+                neueVorschlaege.push(vid);
+                return `Vorschlag Nr. ${vid} liegt dem Trainer jetzt als Karte mit Vorschau und Knöpfen unter deiner Antwort vor. Noch ist nichts geändert oder verschickt. Sag in ein bis drei Sätzen, was der Vorschlag macht, und dass er unten bestätigt werden kann; die Liste nicht wiederholen.\nVorschau:\n${vorschau.punkte.map((p) => `- ${p}`).join('\n')}${vorschau.nachrichten.map((n) => `\n- Nachricht an ${n.an} (${n.anzahl}): ${n.text}`).join('')}`;
+              } catch (e) {
+                if (e instanceof VorschlagsFehler) return `Fehler: ${e.message}`;
+                throw e;
+              }
+            },
+          };
+        });
       } catch (e) {
         if (e instanceof KiFehler) throw new HttpError(e.status, e.message);
         throw e;
       }
-      const verlauf = [...(alt ? JSON.parse(alt.verlauf) as unknown[] : []), { frage, antwort: erg.antwort, am: new Date().toISOString() }];
+      const verlauf = [...(alt ? JSON.parse(alt.verlauf) as { vorschlaege?: number[] }[] : []), { frage, antwort: erg.antwort, am: new Date().toISOString(), ...(neueVorschlaege.length ? { vorschlaege: neueVorschlaege } : {}) }];
       let neueId = alt?.id ?? 0;
       if (alt) db.prepare("UPDATE ki_fragen SET verlauf = ?, nachrichten = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify(verlauf), JSON.stringify(erg.nachrichten), alt.id);
       else neueId = Number(db.prepare('INSERT INTO ki_fragen (user_id, titel, verlauf, nachrichten) VALUES (?, ?, ?, ?)').run(u.id, frage.replace(/\s+/g, ' ').slice(0, 90), JSON.stringify(verlauf), JSON.stringify(erg.nachrichten)).lastInsertRowid);
-      return send(res, 200, { id: neueId, titel: alt?.titel ?? frage.replace(/\s+/g, ' ').slice(0, 90), verlauf });
+      for (const vid of neueVorschlaege) db.prepare('UPDATE ki_vorschlaege SET frage_id = ? WHERE id = ?').run(neueId, vid);
+      return send(res, 200, { id: neueId, titel: alt?.titel ?? frage.replace(/\s+/g, ' ').slice(0, 90), verlauf, vorschlaege: vorschlaegeLesen(u.id, verlauf) });
     }
     if (path === '/api/ki/verteilen' && m === 'POST') {
       const u = requireStab(req);

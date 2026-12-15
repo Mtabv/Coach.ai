@@ -99,7 +99,7 @@ const MIGRATIONS: string[] = [
      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
      created_at INTEGER NOT NULL
    );`,
-  // „Frag 11Plan“: Freigabe je Konto (nur Trainer) und gespeicherte Fragen mit ganzem Verlauf.
+  // „11Plan KI“: Freigabe je Konto (nur Trainer) und gespeicherte Fragen mit ganzem Verlauf.
   `ALTER TABLE users ADD COLUMN ki_frei INTEGER NOT NULL DEFAULT 0;
    CREATE TABLE ki_fragen (
      id INTEGER PRIMARY KEY,
@@ -112,7 +112,7 @@ const MIGRATIONS: string[] = [
    );
    CREATE INDEX ki_fragen_user ON ki_fragen(user_id, updated_at);`,
   // Änderungsprotokoll der Teamzentrale (90 Tage): je Änderung Pfad, Wert vorher/nachher; zurückdrehbar.
-  // Vorschläge von „Frag 11Plan“ zum Ändern, die erst nach Bestätigung ausgeführt werden.
+  // Vorschläge von „11Plan KI“ zum Ändern, die erst nach Bestätigung ausgeführt werden.
   `CREATE TABLE aenderungen (
      id INTEGER PRIMARY KEY,
      gruppe INTEGER NOT NULL,

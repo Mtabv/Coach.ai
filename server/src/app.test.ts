@@ -23,7 +23,7 @@ beforeAll(async () => {
   await new Promise<void>((r) => upstream.listen(0, r));
   const up = upstream.address() as { port: number };
   writeFileSync(join(dir, 'tz.html'), '<!doctype html><html lang="de"><head><link href="https://fonts.googleapis.com/css2?x" rel="stylesheet"></head><body><aside class="side">Teamzentrale</aside></body></html>');
-  server = createServer(createHandler(db, { aktualisierenDatei: join(dir, 'neu-bauen'), teamzentrale: join(dir, 'tz.html'), publicDir: dir, setupToken: 'einrichten-123', datendienstUrl: `http://127.0.0.1:${up.port}`, datendienstKey: 'geheim', spracheUrl: `http://127.0.0.1:${up.port}`, ki: async (a) => ({ aufbau: `${a.felder.length} Felder: ${a.text}` }), fragen: async (bisher, frage, quelle) => ({ antwort: `Antwort ${bisher.length / 2 + 1}: ${frage} (${Object.keys(quelle().daten).length} Bereiche)`, nachrichten: [...bisher, { role: 'user', content: frage }, { role: 'assistant', content: 'ok' }] }), secureCookies: false, publicUrl: 'https://coach.example.de', dossierOrdner: join(dir, 'dossiers') }));
+  server = createServer(createHandler(db, { aktualisierenDatei: join(dir, 'neu-bauen'), teamzentrale: join(dir, 'tz.html'), publicDir: dir, setupToken: 'einrichten-123', datendienstUrl: `http://127.0.0.1:${up.port}`, datendienstKey: 'geheim', spracheUrl: `http://127.0.0.1:${up.port}`, ki: async (a) => ({ aufbau: `${a.felder.length} Felder: ${a.text}` }), fragen: async (bisher, frage, quelle) => { const q = quelle(); const werkzeug = frage.startsWith('{') ? q.vorschlagen!(JSON.parse(frage)) : ''; return { antwort: werkzeug || `Antwort ${bisher.length / 2 + 1}: ${frage} (${Object.keys(q.daten).length} Bereiche)`, nachrichten: [...bisher, { role: 'user', content: frage }, { role: 'assistant', content: 'ok' }] }; }, secureCookies: false, publicUrl: 'https://coach.example.de', dossierOrdner: join(dir, 'dossiers') }));
   await new Promise<void>((r) => server.listen(0, r));
   base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
 });
@@ -320,7 +320,43 @@ describe('Server', () => {
     expect((await call('/api/aenderungen', { jar: trainer })).json.aenderungen[0].quelle).toBe('rueckgaengig');
   });
 
-  it('Frag 11Plan: nur nach Freigabe, Fragen werden je Trainer gespeichert und fortgesetzt', async () => {
+  it('11Plan KI: Vorschläge werden erst nach Bestätigung ausgeführt, mit Entscheidung über die Team-Nachricht', async () => {
+    const v = await call('/api/team/verwaltung', { jar: trainer });
+    await call(`/api/team/${v.json.ich}/ki`, { method: 'PUT', jar: trainer, body: { frei: true } });
+    const g = await call('/api/dokumente/teamzentrale', { jar: trainer }), daten = g.json.inhalt.daten;
+    daten.kaderNamen = { 'p-a': 'Anton Adler', 'p-b': 'Ben Bauer' };
+    daten.events = [...daten.events.filter((e: any) => e.id !== 'e2027-01-08'), { id: 'e2027-01-08', date: '2027-01-08', type: 'tr', time: '19:00' }];
+    await call('/api/dokumente/teamzentrale', { method: 'PUT', jar: co, body: { basisVersion: g.json.version, inhalt: { basis: {}, daten } } });
+    // ungültig: Fehler geht an die KI zurück, kein Vorschlag
+    let r = await call('/api/ki/fragen', { method: 'POST', jar: trainer, body: { frage: JSON.stringify({ titel: 'x', schritte: [{ art: 'termin_loeschen', termin_ids: ['nix'] }] }) } });
+    expect(r.json.verlauf[0].antwort).toMatch(/^Fehler: Termin nix/);
+    expect(r.json.vorschlaege).toEqual({});
+    r = await call('/api/ki/fragen', { method: 'POST', jar: trainer, body: { frage: JSON.stringify({ titel: 'Winterpause', schritte: [{ art: 'termin_loeschen', termin_ids: ['e2027-01-08'] }], mitteilung: 'Kein Training bis 24.01.' }) } });
+    const vid = r.json.verlauf[0].vorschlaege[0], vs = r.json.vorschlaege[vid];
+    expect(vs).toMatchObject({ titel: 'Winterpause', punkte: ['Löschen: Training Fr 08.01., 19:00'], aendertDaten: true, mitteilung: 'Kein Training bis 24.01.', status: 'offen' });
+    // noch nichts geändert
+    expect((await call('/api/dokumente/teamzentrale', { jar: trainer })).json.inhalt.daten.events.some((e: any) => e.id === 'e2027-01-08')).toBe(true);
+    // andere Konten dürfen fremde Vorschläge nicht ausführen; ohne Entscheidung über die Team-Nachricht geht es nicht
+    expect((await call(`/api/ki/vorschlaege/${vid}/ausfuehren`, { method: 'POST', jar: co, body: { team: null } })).status).toBe(403);
+    expect((await call(`/api/ki/vorschlaege/${vid}/ausfuehren`, { method: 'POST', jar: trainer, body: {} })).status).toBe(400);
+    expect((await call(`/api/ki/vorschlaege/${vid}/ausfuehren`, { method: 'POST', jar: trainer, body: { team: 'Kein Training bis 24.01.' } })).json.status).toBe('ausgefuehrt');
+    const nach = (await call('/api/dokumente/teamzentrale', { jar: trainer })).json.inhalt.daten;
+    expect(nach.events.some((e: any) => e.id === 'e2027-01-08')).toBe(false);
+    expect(nach.state.notices.filter((n: any) => n.text === 'Kein Training bis 24.01.').map((n: any) => n.to)).toEqual(['p-a', 'p-b']);
+    const prot = (await call('/api/aenderungen', { jar: trainer })).json.aenderungen;
+    expect(prot.find((a: any) => a.text === 'Training Fr 08.01. gelöscht')).toMatchObject({ quelle: 'ki', titel: '11Plan KI: Winterpause', von: 'Manuel' });
+    expect((await call(`/api/ki/vorschlaege/${vid}/ausfuehren`, { method: 'POST', jar: trainer, body: { team: null } })).status).toBe(409);
+    expect((await call(`/api/ki/fragen/${r.json.id}`, { jar: trainer })).json.vorschlaege[vid].status).toBe('ausgefuehrt');
+    // Verwerfen
+    r = await call('/api/ki/fragen', { method: 'POST', jar: trainer, body: { frage: JSON.stringify({ titel: 'Gruß', schritte: [{ art: 'nachricht', an_alle: true, text: 'Frohe Weihnachten!' }] }) } });
+    const v2 = r.json.verlauf[0].vorschlaege[0];
+    expect(r.json.vorschlaege[v2]).toMatchObject({ aendertDaten: false, nachrichten: [{ schritt: 0, an: 'alle aktiven Spieler', anzahl: 2, text: 'Frohe Weihnachten!' }] });
+    expect((await call(`/api/ki/vorschlaege/${v2}/verwerfen`, { method: 'POST', jar: trainer })).json.status).toBe('verworfen');
+    for (const f of (await call('/api/ki/fragen', { jar: trainer })).json.fragen) await call(`/api/ki/fragen/${f.id}`, { method: 'DELETE', jar: trainer });
+    await call(`/api/team/${v.json.ich}/ki`, { method: 'PUT', jar: trainer, body: { frei: false } });
+  });
+
+  it('11Plan KI: nur nach Freigabe, Fragen werden je Trainer gespeichert und fortgesetzt', async () => {
     const v = await call('/api/team/verwaltung', { jar: trainer });
     const ich = v.json.ich, bt = v.json.nutzer.find((n: { role: string }) => n.role === 'betreuer');
     expect(v.json.kiBereit).toBe(true);

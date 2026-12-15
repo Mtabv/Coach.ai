@@ -119,15 +119,33 @@ In „Übung erfassen“ (Übungspool und eigene Seite) steht „Ganze Übung di
 - Fällt die KI aus (Guthaben leer, Limit erreicht, Schlüssel falsch), steht der erkannte Text im Feld „Ablauf“ und eine verständliche Meldung erscheint.
 - Datenschutz und Kosten: `docs/datenschutz/avv-anthropic.md`, `docs/kosten.md`.
 
-### Frag 11Plan (KI-Fragen an die eigenen Daten)
+### 11Plan KI (Auswerten, Ändern, Nachrichten)
 
-Eigener Bereich „Frag 11Plan“ in der Navigation, nur für Trainer-Konten, die freigeschaltet sind. Freischalten: Einstellungen › Mannschaft › Team & Zugänge, Haken „Frag 11Plan“ beim jeweiligen Trainer (Standard: aus; wird ein Konto Betreuer, ist der Haken automatisch weg).
+Eigener Bereich „11Plan KI“ in der Navigation, nur für Trainer-Konten, die freigeschaltet sind. Freischalten: Einstellungen › Mannschaft › Team & Zugänge, Haken „11Plan KI“ beim jeweiligen Trainer (Standard: aus; wird ein Konto Betreuer, ist der Haken automatisch weg).
 
-- Fragen tippen oder diktieren, z. B. „Wie oft war Luis freitags beim Training?“ oder „Übersicht unserer Spiele in der Hinrunde“. Nachfragen bleiben im selben Gespräch. Jede Frage wird je Konto gespeichert und lässt sich links/unten wieder öffnen oder löschen.
-- Server: `server/src/kiFragen.ts`. Claude Sonnet 5.5 bekommt keine Daten im Ganzen, sondern zwei Lese-Werkzeuge: SQL (nur SELECT) auf eine Kopie im Arbeitsspeicher (Spieler, Termine, Teilnahme, Abwesenheiten, Noten, Gespräche, Dienste, Aufstellungen, Tore, Statistik) und Rohdaten-Lesen. Schreiben ist technisch ausgeschlossen. Endpunkte `GET/POST /api/ki/fragen`, `GET/DELETE /api/ki/fragen/:id`, Freigabe `PUT /api/team/:id/ki` (höchstens 40 Fragen je Trainer und Stunde).
-- Teilnahme zählt wie in der Teamzentrale: „dabei“ heißt „keine Absage eingetragen“ (Zusage, keine Meldung oder keine Abwesenheit). Die Antwort sagt am Ende, woraus gezählt wurde.
-- Gesprächsnotizen und Verletzungen sind bewusst enthalten. Sie gehen dafür an Anthropic (siehe `docs/datenschutz/avv-anthropic.md`).
+- **Auswerten:** z. B. „Wie oft war Luis freitags beim Training?“, „Übersicht unserer Spiele in der Hinrunde“. Claude Sonnet 5.5 liest über Werkzeuge: SQL (nur SELECT) auf eine Kopie im Arbeitsspeicher (Spieler, Termine, Teilnahme, Abwesenheiten, Noten, Gespräche, Dienste, Aufstellungen, Tore, Statistik) und Rohdaten-Lesen.
+- **Ändern und Nachrichten:** z. B. „Winterpause: lösch alle Trainings bis 24.01.“, „Schreib allen frohe Weihnachten“, „Trag Ben vom 20.12. bis 5.1. Urlaub ein“, „Setz Paul ab 1.1. inaktiv“. Die KI schlägt nur vor (Werkzeug `aenderung_vorschlagen`, `server/src/kiAktionen.ts`): Unter der Antwort erscheint eine Karte mit Vorschau. Ausgeführt wird erst nach Klick. Bei Datenänderungen gibt es immer zwei Knöpfe: „Ausführen, ohne Nachricht ans Team“ oder „Ausführen und Team benachrichtigen“ (Text vorgeschlagen, änderbar). Nachrichten gehen als Mitteilung in die Spieler-App und als Push (wer Push erlaubt hat), Empfänger: alle aktiven Spieler oder einzelne. Erlaubt: Trainings und Termine löschen, anlegen, ändern (keine Spiele von fussball.de), Abwesenheiten eintragen, Spieler inaktiv/aktiv setzen, Nachrichten.
+- Ausgeführte Vorschläge stehen im Änderungsprotokoll („über 11Plan KI“) und lassen sich dort mit einem Klick zurückdrehen. Verschickte Push-Nachrichten lassen sich nicht zurückholen.
+- Jede Frage wird je Konto gespeichert (Verlauf rechts bzw. unten) und lässt sich wieder öffnen oder löschen; Vorschläge behalten ihren Stand (wartet, ausgeführt, verworfen).
+- Endpunkte: `GET/POST /api/ki/fragen`, `GET/DELETE /api/ki/fragen/:id`, `POST /api/ki/vorschlaege/:id/ausfuehren|verwerfen`, Freigabe `PUT /api/team/:id/ki` (höchstens 40 Fragen je Trainer und Stunde).
+- Teilnahme zählt wie in der Teamzentrale: „dabei“ heißt „keine Absage eingetragen“. Gesprächsnotizen und Verletzungen sind bewusst enthalten; sie gehen dafür an Anthropic (siehe `docs/datenschutz/avv-anthropic.md`).
 - Braucht denselben `ANTHROPIC_API_KEY` wie die KI-Verteilung. Bei Ablehnung durch Sicherheitsfilter springt automatisch ein Ersatzmodell ein (serverseitiger Fallback).
+
+### Änderungsprotokoll (Einstellungen › Änderungen)
+
+Jedes Speichern der Teamzentrale wird in einzelne Änderungen zerlegt (`server/src/protokoll.ts`): wer, wann, was, Wert vorher und nachher, z. B. „Training Fr 19.12. gelöscht“, „Zu- und Absagen Spiel gegen KSV geändert“, „Abwesenheit Luis … eingetragen“. Tippen an derselben Stelle innerhalb von 10 Minuten wird zu einer Zeile. Aufbewahrt 90 Tage (Tabelle `aenderungen`).
+
+- „Rückgängig“ dreht eine Zeile zurück, „Alle n rückgängig“ alles aus einem Speichern (z. B. eine ganze KI-Aktion). Spätere Änderungen an anderen Stellen bleiben erhalten. Wurde dieselbe Stelle danach noch einmal geändert, fragt 11Plan nach („Trotzdem zurücksetzen?“).
+- Nur Trainer. Das Zurückdrehen selbst steht wieder im Protokoll und lässt sich ebenso zurückdrehen.
+- Nicht im Protokoll: Mitteilungen an Spieler, Autorenstempel, Bilder, Kader von FuPa. Für den Notfall bleiben die Sicherungen (siehe unten).
+
+### Termine löschen mit „Team benachrichtigen?“
+
+Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „Termin löschen“ im Terminformular fragt genauso (`src/teamzentrale/loeschen.ts`): Abbrechen, „Löschen, ohne Nachricht“ oder „Löschen und Team benachrichtigen“ (Text änderbar, geht an alle aktiven Spieler als Mitteilung und Push, steht unter Kommunikation › Verschickte Nachrichten).
+
+### Spieler inaktiv setzen
+
+Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inaktiv`, Patch r66). Bis zum Vortag zählt der Spieler normal, ab dem Datum nicht mehr: Teilnahme, Zu- und Absagen, Verfügbarkeit, Spieltagskader, Dienste (auch automatisches Umlegen), Gesprächsimpulse, Nachrichten „an alle“ und Auswertungen von 11Plan KI. Im Kader bleibt er grau mit „inaktiv ab …“ sichtbar; „Wieder aktiv setzen“ hebt es auf.
 
 ## Login
 

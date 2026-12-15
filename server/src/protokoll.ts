@@ -162,5 +162,11 @@ export function beschreiben(x: Aenderung, alt: Daten | null, neu: Daten): string
     return `${nomen}${titel ? ` „${String(titel).replace(/<[^>]+>/g, '').slice(0, 60)}“` : ''} ${verb}`;
   }
   if (a === 'settings') return `Einstellungen${typeof b === 'string' ? ` (${b})` : ''} ${verb}`;
+  const GANZ: Record<string, string> = {
+    absences: 'Abwesenheiten', sentMsgs: 'Liste „Verschickte Nachrichten“', duties: 'Dienste', comments: 'Notizen im Trainerteam', todos: 'Aufgaben',
+    planHistory: 'Planungsverlauf', lineup: 'Aufstellung', FORMATIONS: 'Spielsysteme', exNotes: 'Notizen zu Übungen', unitNotes: 'Notizen zu Einheiten',
+    dossierRead: 'Dossier gelesen', units: 'Einheiten', exercises: 'Übungen', principles: 'Spielphilosophie', blocks: 'Periodisierung', facts: 'Fakten', EXD: 'Übungsdetails',
+  };
+  if (typeof a === 'string' && GANZ[a]) return `${GANZ[a]}${typeof b === 'string' ? ` (${b})` : ''} ${verb}`;
   return `${String(a)}${typeof b === 'string' ? ` › ${b}` : ''} ${verb}`;
 }

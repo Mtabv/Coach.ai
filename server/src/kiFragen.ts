@@ -1,9 +1,10 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { VORSCHLAG_WERKZEUG } from './kiAktionen.js';
 import { DatabaseSync } from 'node:sqlite';
 import { KI_MODELL, KiFehler } from './ki.js';
 
 /**
- * „Frag 11Plan“: Trainer stellen Fragen zu den Daten der Teamzentrale („Wie oft war Luis freitags beim Training?“).
+ * „11Plan KI“: Trainer stellen Fragen zu den Daten der Teamzentrale („Wie oft war Luis freitags beim Training?“).
  *
  * - Die Daten werden für jede Frage frisch in eine kleine SQLite-Datenbank im Arbeitsspeicher übertragen
  *   (Spieler, Termine, Teilnahme, Abwesenheiten, Noten, Gespräche, Dienste, Spielberichte).
@@ -22,7 +23,11 @@ const WOCHENTAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', '
 export const wochentag = (iso: string) => WOCHENTAGE[new Date(`${iso}T12:00:00Z`).getUTCDay()] ?? '';
 
 /** Alles, was die KI lesen darf: die gespeicherten Eingaben der Teamzentrale und (falls vorhanden) die Daten von fussball.de/FuPa. */
-export interface Quelle { daten: Obj; real?: Obj | null; heute: string }
+export interface Quelle {
+  daten: Obj; real?: Obj | null; heute: string;
+  /** Vorschlag für Änderungen/Nachrichten speichern (wird erst nach Bestätigung ausgeführt); Antwort für Claude. */
+  vorschlagen?: (eingabe: unknown) => string;
+}
 
 // ---------------------------------------------------------------- Tabellen
 
@@ -217,22 +222,30 @@ const WERKZEUGE: Anthropic.Beta.BetaTool[] = [
     description: 'Liest einen gespeicherten Bereich der Teamzentrale als JSON, der nicht in den Tabellen steht – z. B. Texte der Spielvorbereitung und Nachbereitung (state.texts), Bewertungen, Spielphilosophie (principles), Trainingseinheiten (units), Übungen, Aufstellungen, Tabelle von fussball.de (fussballde.table). Mit bereich "übersicht" kommt die Liste aller Bereiche. Optional "suche" filtert Einträge, die den Text enthalten.',
     input_schema: { type: 'object', properties: { bereich: { type: 'string' }, suche: { type: 'string' } }, required: ['bereich'], additionalProperties: false },
   },
+  VORSCHLAG_WERKZEUG as Anthropic.Beta.BetaTool,
 ];
 
-const SYSTEM = `Du bist „Frag 11Plan“, der Datenassistent im Trainerteam einer Amateur-Fußballmannschaft (Herren). Die Trainer fragen dich nach Auswertungen aus ihrer App: Trainingsbeteiligung, Spiele, Noten, Abwesenheiten, Gespräche, Dienste.
+const SYSTEM = `Du bist „11Plan KI“, der Assistent im Trainerteam einer Amateur-Fußballmannschaft (Herren). Die Trainer fragen dich nach Auswertungen aus ihrer App (Trainingsbeteiligung, Spiele, Noten, Abwesenheiten, Gespräche, Dienste), lassen Daten ändern (z. B. Trainings löschen, Termine anlegen, Abwesenheiten eintragen, Spieler inaktiv setzen) und Nachrichten an Spieler schicken.
 
-So arbeitest du:
+Auswerten:
 - Hol jede Zahl, Liste und Aussage über die Werkzeuge. Rechne und zähle mit SQL, nicht im Kopf, und erfinde nichts.
 - Finde Spieler über spieler.name (Vorname oder Nachname, z. B. name LIKE '%Luis%'). Passen mehrere, nenne sie und frag nach, wen der Trainer meint.
 - Teilnahme: In 11Plan gilt jeder Spieler als dabei, solange keine Absage oder Abwesenheit eingetragen ist. „dabei = 1“ heißt also „keine Absage eingetragen“, nicht „sicher anwesend“. Sag das kurz dazu, wenn du Trainingsbeteiligung auswertest. Zähle nur vergangene Termine (vergangen = 1), außer der Trainer fragt nach der Zukunft.
-- Der Kader ist der aktuelle Kader. Spieler, die erst später dazugekommen sind, stehen auch bei älteren Terminen in der Teilnahme (ohne Absage); weise darauf hin, wenn es das Ergebnis verfälschen könnte.
-- Hinrunde und Rückrunde beziehen sich auf die Ligaspiele (spielart = 'liga'): Hinrunde sind die Spieltage der ersten Saisonhälfte. Pokal- und Testspiele nur, wenn danach gefragt wird.
+- Inaktive Spieler (spieler.inaktiv_ab) zählen ab diesem Tag nicht mehr; die Tabelle teilnahme berücksichtigt das schon. Spieler, die erst später dazugekommen sind, stehen auch bei älteren Terminen in der Teilnahme (ohne Absage); weise darauf hin, wenn es das Ergebnis verfälschen könnte.
+- Hinrunde und Rückrunde beziehen sich auf die Ligaspiele (spielart = 'liga'). Pokal- und Testspiele nur, wenn danach gefragt wird.
 - Ergebnisse stehen immer aus unserer Sicht (tore_wir:tore_gegner).
 - Gesprächsnotizen und Verletzungen darfst du nennen; die Fragen kommen nur vom Trainerteam.
 
+Ändern und Nachrichten:
+- Dafür gibt es nur das Werkzeug aenderung_vorschlagen. Es ändert nichts sofort: Der Trainer sieht eine Vorschau mit Knöpfen und bestätigt selbst. Schreib deshalb nie, dass etwas erledigt oder verschickt ist, sondern dass der Vorschlag unten zum Bestätigen bereitliegt.
+- Hol vorher die genauen ids per SQL (termine, spieler) und prüfe den Zeitraum. Bei „alle Trainings bis …“ nur künftige Trainings (vergangen = 0), außer der Trainer sagt etwas anderes.
+- Ist der Auftrag unklar (welcher Spieler, welcher Zeitraum), frag kurz nach, statt zu raten.
+- Nachrichten an Spieler schreibst du im Namen des Trainerteams: kurz, freundlich, per „ihr“ an die Mannschaft bzw. „du“ an einzelne Spieler, ohne Floskeln, gern mit einem passenden Emoji. Halte dich an das, was der Trainer sagen will.
+- Bei reinen Datenänderungen schlägst du in „mitteilung“ eine kurze Info ans Team vor, wenn die Spieler davon betroffen sind (z. B. ausfallende Trainings). Ob sie rausgeht, entscheidet der Trainer.
+
 So antwortest du:
 - Auf Deutsch, kurz und direkt: zuerst die Antwort, dann bei Bedarf eine Tabelle oder Liste. Markdown ist erlaubt (Überschriften, **fett**, Listen, Tabellen mit |).
-- Am Ende eine Zeile in kursiv, worauf die Antwort beruht, z. B. „_Gezählt aus 14 Freitagstrainings vom 8.8. bis 12.12._“
+- Bei Auswertungen am Ende eine Zeile in kursiv, worauf die Antwort beruht, z. B. „_Gezählt aus 14 Freitagstrainings vom 8.8. bis 12.12._“
 - Daten als TT.MM. bzw. TT.MM.JJJJ schreiben.
 - Wenn die Daten etwas nicht hergeben, sag das ehrlich und was fehlt.`;
 
@@ -290,7 +303,8 @@ export function fragenDienst(apiKey: string, baseURL?: string): FragenDienst {
         db ??= datenbankBauen(q);
         const ergebnisse: Anthropic.Beta.BetaToolResultBlockParam[] = aufrufe.map((a) => {
           const input = isObj(a.input) ? a.input : {};
-          const text = a.name === 'sql_abfrage' ? sqlAusfuehren(db!, input.sql) : a.name === 'rohdaten' ? rohdatenLesen(q, input.bereich, input.suche) : `Unbekanntes Werkzeug ${a.name}.`;
+          const text = a.name === 'sql_abfrage' ? sqlAusfuehren(db!, input.sql) : a.name === 'rohdaten' ? rohdatenLesen(q, input.bereich, input.suche)
+            : a.name === VORSCHLAG_WERKZEUG.name ? (q.vorschlagen ? q.vorschlagen(input) : 'Fehler: Ändern ist hier nicht möglich.') : `Unbekanntes Werkzeug ${a.name}.`;
           return { type: 'tool_result', tool_use_id: a.id, content: text, ...(text.startsWith('Fehler') ? { is_error: true } : {}) };
         });
         nachrichten.push({ role: 'user', content: ergebnisse });

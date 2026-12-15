@@ -48,7 +48,7 @@ describe('Inaktive Spieler', () => {
   });
 });
 
-describe('Daten für Frag 11Plan', () => {
+describe('Daten für 11Plan KI', () => {
   const db = datenbankBauen(QUELLE);
   const zahl = (sql: string) => Number(sqlAusfuehren(db, sql).trim().split('\n')[2]);
 
@@ -133,7 +133,7 @@ describe('Frage an Claude', () => {
     expect(anfragen).toHaveLength(2);
     const erste = anfragen[0].body;
     expect(erste.model).toBe(KI_MODELL);
-    expect(erste.tools.map((t: { name: string }) => t.name)).toEqual(['sql_abfrage', 'rohdaten']);
+    expect(erste.tools.map((t: { name: string }) => t.name)).toEqual(['sql_abfrage', 'rohdaten', 'aenderung_vorschlagen']);
     expect(erste.thinking).toEqual({ type: 'adaptive' });
     expect(erste.fallbacks).toBe('default');
     expect(String(anfragen[0].kopf['anthropic-beta'])).toContain('server-side-fallback-2026-07-01');

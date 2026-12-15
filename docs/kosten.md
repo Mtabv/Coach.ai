@@ -23,7 +23,7 @@ Abrechnung über ein eigenes API-Konto (platform.claude.com), getrennt vom Claud
 |---|---|---|
 | Eine Sprachnachricht auf etwa 6–11 Felder verteilt (~2.000 Tokens rein, ~600 raus) | ≈ 1 Cent | gerechnet |
 | 100 Sprachnachrichten im Monat | ≈ 1 € | gerechnet |
-| Eine Frage in „Frag 11Plan“ (mehrere Datenabfragen, ~15.000–30.000 Tokens rein, meist aus dem Zwischenspeicher, ~1.500 raus) | ≈ 2–8 Cent | geschätzt |
+| Eine Frage in „11Plan KI“ (mehrere Datenabfragen, ~15.000–30.000 Tokens rein, meist aus dem Zwischenspeicher, ~1.500 raus) | ≈ 2–8 Cent | geschätzt |
 | 100 Fragen im Monat | ≈ 3–6 € | geschätzt |
 | Monatslimit in der Konsole (Verteilung und Fragen zusammen) | 15 $ | Empfehlung |
 
