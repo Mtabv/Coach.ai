@@ -147,6 +147,14 @@ Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „
 
 Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inaktiv`, Patch r66). Bis zum Vortag zählt der Spieler normal, ab dem Datum nicht mehr: Teilnahme, Zu- und Absagen, Verfügbarkeit, Spieltagskader, Dienste (auch automatisches Umlegen), Gesprächsimpulse, Nachrichten „an alle“ und Auswertungen von 11Plan KI. Im Kader bleibt er grau mit „inaktiv ab …“ sichtbar; „Wieder aktiv setzen“ hebt es auf.
 
+## Rückennummer und Kapitäne
+
+Nummer und Kapitän kommen zunächst von FuPa. Im Spielerprofil (Kader › Spieler › „Nummer & Kapitän“) lassen sich
+beide festlegen: Nummer und 1., 2. oder 3. Kapitän. Diese Angaben liegen in den gespeicherten Daten (state.rueckennummern,
+state.kapitaene) und werden vom regelmäßigen FuPa-Abgleich (alle 6 Stunden) nicht überschrieben. Sobald einmal ein Kapitän
+festgelegt wurde, gilt nur noch die eigene Liste; der FuPa-Kapitän zählt dann nicht mehr. Wer schon 1. Kapitän war und
+ersetzt wird, verliert den Platz automatisch.
+
 ## Zusage für die kommende Saison
 
 Im Halbserien-Gespräch (Kommunikation › Gespräche, Anlass „Halbserien-Gespräch“) gibt es unter „Nach dem Gespräch“
