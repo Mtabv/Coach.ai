@@ -11,6 +11,8 @@ import { abgleichen } from './merge';
 import { maskenDiktatStarten } from './maskenDiktat';
 import { kiUebungStarten } from './kiUebung';
 import { fragenPruefen } from './fragen';
+import { aenderungenStarten } from './aenderungen';
+import { loeschenStarten } from './loeschen';
 import { autorenMerken, autorenStarten, autorenStempeln } from './autoren';
 import { KLEIDUNG_BILDER } from '../dossier/kleidungBilder';
 import { betreuerAnpassen, dossierPdfStarten, kalenderAboStarten, rolle, spielerStarten, trainerZugaenge } from './rolle';
@@ -373,9 +375,10 @@ async function start() {
   kalenderAboStarten();
   if (rolle.rolle === 'spieler') { await spielerStarten((d) => anwenden(d)); return; }
   kontoKasten(st.nutzer.name);
-  if (rolle.rolle === 'betreuer') betreuerAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); }
+  if (rolle.rolle === 'betreuer') betreuerAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); aenderungenStarten(); }
   maskenDiktatStarten();
   kiUebungStarten();
+  loeschenStarten();
   dateiStand = schnappschuss();
   try {
     const gespeichert = await laden();
@@ -398,6 +401,8 @@ async function start() {
   void autorenStarten(st.nutzer.name);
   setInterval(() => { if (!wartend) void speichernJetzt(); }, 1500);
   setInterval(() => void holen(), 15000);
+  // Nach Änderungen auf dem Server (Rückgängig, 11Plan KI): sofort abgleichen
+  document.addEventListener('11plan:holen', () => { void speichernJetzt().then(() => holen()); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { void neuLadenWennRuhig(); void holen(); } else void speichernJetzt(); });
   void aufNeueDatenAchten();
   setInterval(() => void aufNeueDatenAchten(), 5 * 60_000);

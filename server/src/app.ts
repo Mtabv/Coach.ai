@@ -12,6 +12,7 @@ import { reinerText, type PushDienst } from './push.js';
 import { KiFehler, KI_MODELL, type KiAnfrage } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
 import { kalenderIcs } from './kalender.js';
+import { aenderungenErmitteln, beschreiben, gleich, lesen, setzen, type Schritt } from './protokoll.js';
 import { randomBytes } from 'node:crypto';
 
 export interface Config {
@@ -121,11 +122,39 @@ export function createHandler(db: Db, cfg: Config) {
   // ---------- Gemeinsame Dokumente lesen und schreiben (mit Verlauf und Push für neue Mitteilungen) ----------
   type DocRow = { version: number; json: string; updated_at: string; von: string | null };
   const docLesen = (name: string) => db.prepare('SELECT version, json, updated_at, u.name AS von FROM docs LEFT JOIN users u ON u.id = updated_by WHERE docs.name = ?').get(name) as DocRow | undefined;
-  function docSchreiben(name: string, inhalt: unknown, userId: number | null, version: number): number {
+  type Quelle = 'app' | 'spieler' | 'automatisch' | 'rueckgaengig' | 'ki';
+  /** Änderungen eines Speicherns ins Protokoll schreiben. Mehrere Speicherungen derselben Stelle durch dieselbe Person kurz hintereinander (Tippen) werden zu einer Zeile. */
+  function protokollieren(alt: Daten, neu: Daten, userId: number | null, gruppe: number, info: { quelle: Quelle; titel?: string }) {
+    const jetzt = new Date(), am = jetzt.toISOString();
+    const js = (v: unknown) => (v === undefined ? null : JSON.stringify(v));
+    const einf = db.prepare('INSERT INTO aenderungen (gruppe, user_id, quelle, titel, am, pfad, pos, vorher, nachher, text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+    for (const x of aenderungenErmitteln(alt, neu)) {
+      const pfad = JSON.stringify(x.pfad), nachher = js(x.nachher);
+      if ((nachher?.length ?? 0) > 2_000_000 || (js(x.vorher)?.length ?? 0) > 2_000_000) continue;
+      if (info.quelle === 'app' && userId) {
+        const l = db.prepare('SELECT id, user_id, quelle, am, zurueck_am, vorher, pos FROM aenderungen WHERE pfad = ? ORDER BY id DESC LIMIT 1').get(pfad) as { id: number; user_id: number | null; quelle: string; am: string; zurueck_am: string | null; vorher: string | null; pos: number | null } | undefined;
+        if (l && l.user_id === userId && l.quelle === 'app' && !l.zurueck_am && jetzt.getTime() - Date.parse(l.am) < 10 * 60_000) {
+          if (l.vorher === nachher) db.prepare('DELETE FROM aenderungen WHERE id = ?').run(l.id);
+          else {
+            const text = beschreiben({ pfad: x.pfad, vorher: l.vorher === null ? undefined : JSON.parse(l.vorher), nachher: x.nachher }, alt, neu);
+            db.prepare('UPDATE aenderungen SET nachher = ?, text = ?, am = ? WHERE id = ?').run(nachher, text, am, l.id);
+          }
+          continue;
+        }
+      }
+      einf.run(gruppe, userId, info.quelle, info.titel ?? null, am, pfad, x.index ?? null, js(x.vorher), nachher, beschreiben(x, alt, neu));
+    }
+    db.prepare('DELETE FROM aenderungen WHERE am < ?').run(new Date(jetzt.getTime() - 90 * 864e5).toISOString());
+  }
+  function docSchreiben(name: string, inhalt: unknown, userId: number | null, version: number, info: { quelle: Quelle; titel?: string } = { quelle: 'app' }): number {
     const json = JSON.stringify(inhalt), next = version + 1;
     const vorher = docLesen(name);
     db.exec('BEGIN');
     try {
+      if (name === 'teamzentrale' && vorher) {
+        const alt = (JSON.parse(vorher.json) as { daten?: Daten }).daten, neu = (inhalt as { daten?: Daten }).daten;
+        if (alt && neu) protokollieren(alt, neu, userId, next, info);
+      }
       db.prepare("INSERT INTO docs (name, version, json, updated_by, updated_at) VALUES (?, ?, ?, ?, datetime('now')) ON CONFLICT(name) DO UPDATE SET version = excluded.version, json = excluded.json, updated_by = excluded.updated_by, updated_at = excluded.updated_at").run(name, next, json, userId);
       db.prepare("INSERT INTO docs_history (name, version, json, updated_by, updated_at) VALUES (?, ?, ?, ?, datetime('now'))").run(name, next, json, userId);
       db.prepare('DELETE FROM docs_history WHERE name = ? AND version <= ?').run(name, next - HISTORY_KEEP);
@@ -312,7 +341,7 @@ export function createHandler(db: Db, cfg: Config) {
         try { neu = spielerAktion(t.daten, u.pid, b); } catch (e) { if (e instanceof AktionsFehler) throw new HttpError(400, e.message); throw e; }
         const cur = docLesen('teamzentrale')?.version ?? 0;
         if (cur !== t.version) continue; // gleichzeitig gespeichert: neu lesen
-        const v = docSchreiben('teamzentrale', { basis: t.basis, daten: neu }, u.id, cur);
+        const v = docSchreiben('teamzentrale', { basis: t.basis, daten: neu }, u.id, cur, { quelle: 'spieler' });
         return send(res, 200, { version: v, daten: spielerSicht(neu, u.pid) });
       }
       throw new HttpError(409, 'Gerade wird viel gespeichert. Bitte gleich nochmal.');
@@ -356,6 +385,46 @@ export function createHandler(db: Db, cfg: Config) {
       return send(res, 200, { bereit: !!cfg.ki, modell: cfg.ki ? KI_MODELL : null, fragen: !!cfg.fragen && kiFrei(u) });
     }
     // ---------- „Frag 11Plan“: Fragen zu den eigenen Daten, gespeichert je Trainer ----------
+    // ---------- Änderungsprotokoll ----------
+    if (path === '/api/aenderungen' && m === 'GET') {
+      requireTrainer(req);
+      const q = new URL(req.url || '/', 'http://x').searchParams, vor = Number(q.get('vor')) || 2 ** 53, limit = Math.min(Number(q.get('limit')) || 150, 500);
+      const zeilen = db.prepare(`SELECT a.id, a.gruppe, a.quelle, a.titel, a.am, a.text, a.zurueck_am AS zurueckAm, u.name AS von, z.name AS zurueckVon
+        FROM aenderungen a LEFT JOIN users u ON u.id = a.user_id LEFT JOIN users z ON z.id = a.zurueck_von WHERE a.id < ? ORDER BY a.id DESC LIMIT ?`).all(vor, limit);
+      return send(res, 200, { aenderungen: zeilen });
+    }
+    if (path === '/api/aenderungen/rueckgaengig' && m === 'POST') {
+      const u = requireTrainer(req), b = await readJson(req);
+      const ids = Array.isArray(b.ids) ? b.ids.map(Number).filter(Number.isInteger).slice(0, 500) : [];
+      type Zeile = { id: number; gruppe: number; pfad: string; pos: number | null; vorher: string | null; nachher: string | null; text: string; zurueck_am: string | null };
+      let liste: Zeile[] = Number.isInteger(b.gruppe)
+        ? db.prepare('SELECT id, gruppe, pfad, pos, vorher, nachher, text, zurueck_am FROM aenderungen WHERE gruppe = ? ORDER BY id DESC').all(Number(b.gruppe)) as Zeile[]
+        : ids.map((id: number) => db.prepare('SELECT id, gruppe, pfad, pos, vorher, nachher, text, zurueck_am FROM aenderungen WHERE id = ?').get(id) as Zeile | undefined).filter((x: Zeile | undefined): x is Zeile => !!x).sort((x: Zeile, y: Zeile) => y.id - x.id);
+      liste = liste.filter((x) => !x.zurueck_am);
+      if (!liste.length) throw new HttpError(404, 'Nichts mehr rückgängig zu machen.');
+      const wert = (v: string | null) => (v === null ? undefined : JSON.parse(v));
+      for (let versuch = 0; versuch < 3; versuch++) {
+        const t = tzDaten(), d = JSON.parse(JSON.stringify(t.daten)) as Daten;
+        const konflikte: string[] = [];
+        for (const x of liste) {
+          const pfad = JSON.parse(x.pfad) as Schritt[];
+          if (!gleich(lesen(d, pfad), wert(x.nachher))) {
+            const spaeter = db.prepare('SELECT u.name AS von FROM aenderungen a LEFT JOIN users u ON u.id = a.user_id WHERE a.pfad = ? AND a.id > ? ORDER BY a.id DESC LIMIT 1').get(x.pfad, x.id) as { von: string | null } | undefined;
+            konflikte.push(`„${x.text}“ wurde danach noch einmal geändert${spaeter?.von ? ` (von ${spaeter.von})` : ''}.`);
+            if (!b.trotzdem) continue;
+          }
+          setzen(d, pfad, wert(x.vorher), x.pos ?? undefined);
+        }
+        if (konflikte.length && !b.trotzdem) return send(res, 409, { fehler: konflikte.join(' '), konflikt: true });
+        if ((docLesen('teamzentrale')?.version ?? 0) !== t.version) continue;
+        const titel = `Rückgängig: ${liste.length === 1 ? liste[0].text : `${liste.length} Änderungen`}`;
+        const v = docSchreiben('teamzentrale', { basis: t.basis, daten: d }, u.id, t.version, { quelle: 'rueckgaengig', titel });
+        const jetzt = new Date().toISOString();
+        for (const x of liste) db.prepare('UPDATE aenderungen SET zurueck_am = ?, zurueck_von = ? WHERE id = ?').run(jetzt, u.id, x.id);
+        return send(res, 200, { ok: true, version: v, anzahl: liste.length });
+      }
+      throw new HttpError(409, 'Gerade wird viel gespeichert. Bitte gleich nochmal.');
+    }
     if (path === '/api/ki/fragen' && m === 'GET') {
       const u = requireFragen(req);
       return send(res, 200, { fragen: db.prepare('SELECT id, titel, updated_at AS am FROM ki_fragen WHERE user_id = ? ORDER BY updated_at DESC, id DESC LIMIT 200').all(u.id) });
@@ -601,7 +670,7 @@ export function createHandler(db: Db, cfg: Config) {
         const t = tzDaten(), neu = dienstUmlegen(t.daten, heute, now);
         if (!neu) break;
         if ((docLesen('teamzentrale')?.version ?? 0) !== t.version) continue;
-        docSchreiben('teamzentrale', { basis: t.basis, daten: neu }, null, t.version);
+        docSchreiben('teamzentrale', { basis: t.basis, daten: neu }, null, t.version, { quelle: 'automatisch', titel: 'Dienste automatisch umgelegt' });
         break;
       }
     }

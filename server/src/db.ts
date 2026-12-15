@@ -111,6 +111,37 @@ const MIGRATIONS: string[] = [
      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
    );
    CREATE INDEX ki_fragen_user ON ki_fragen(user_id, updated_at);`,
+  // Änderungsprotokoll der Teamzentrale (90 Tage): je Änderung Pfad, Wert vorher/nachher; zurückdrehbar.
+  // Vorschläge von „Frag 11Plan“ zum Ändern, die erst nach Bestätigung ausgeführt werden.
+  `CREATE TABLE aenderungen (
+     id INTEGER PRIMARY KEY,
+     gruppe INTEGER NOT NULL,
+     user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     quelle TEXT NOT NULL,
+     titel TEXT,
+     am TEXT NOT NULL,
+     pfad TEXT NOT NULL,
+     pos INTEGER,
+     vorher TEXT,
+     nachher TEXT,
+     text TEXT NOT NULL,
+     zurueck_am TEXT,
+     zurueck_von INTEGER REFERENCES users(id) ON DELETE SET NULL
+   );
+   CREATE INDEX aenderungen_am ON aenderungen(am);
+   CREATE INDEX aenderungen_gruppe ON aenderungen(gruppe);
+   CREATE INDEX aenderungen_pfad ON aenderungen(pfad, id);
+   CREATE TABLE ki_vorschlaege (
+     id INTEGER PRIMARY KEY,
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     frage_id INTEGER REFERENCES ki_fragen(id) ON DELETE CASCADE,
+     titel TEXT NOT NULL,
+     schritte TEXT NOT NULL,
+     mitteilung TEXT,
+     status TEXT NOT NULL DEFAULT 'offen',
+     gruppe INTEGER,
+     created_at TEXT NOT NULL DEFAULT (datetime('now'))
+   );`,
 ];
 
 export function openDb(file: string): Db {

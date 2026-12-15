@@ -279,6 +279,47 @@ describe('Server', () => {
     expect((await fetch(base + pfad)).status).toBe(404);
   });
 
+  it('Änderungsprotokoll: einzelne Änderungen und ganze Speicherungen zurückdrehen, spätere Änderungen bleiben', async () => {
+    const holen = async () => (await call('/api/dokumente/teamzentrale', { jar: trainer })).json;
+    const speichern = async (f: (d: any) => void, jar = trainer) => {
+      const g = await holen(), daten = JSON.parse(JSON.stringify(g.inhalt.daten)); f(daten);
+      const r = await call('/api/dokumente/teamzentrale', { method: 'PUT', jar, body: { basisVersion: g.version, inhalt: { basis: g.inhalt.basis ?? {}, daten } } });
+      expect(r.status).toBe(200);
+    };
+    await speichern((d) => { d.events = [{ id: 'e2026-12-19', date: '2026-12-19', type: 'tr', time: '19:00' }, { id: 'e2026-12-23', date: '2026-12-23', type: 'tr', time: '19:00' }, { id: 'g1', date: '2026-12-14', type: 'gm', opp: 'KSV', home: true }]; d.state = { ...(d.state || {}), att: {} }; }, co);
+    // Winterpause: beide Trainings in einem Rutsch löschen
+    await speichern((d) => { d.events = d.events.filter((e: any) => !['e2026-12-19', 'e2026-12-23'].includes(e.id)); });
+    // danach ändert jemand etwas anderes
+    await speichern((d) => { d.state.att['g1'] = { 'p-luis': { s: 'nein', why: 'Urlaub' } }; });
+    const liste = (await call('/api/aenderungen', { jar: trainer })).json.aenderungen as any[];
+    const geloescht = liste.filter((a) => /^Training (Sa 19|Mi 23)\.12\. gelöscht/.test(a.text));
+    expect(geloescht.map((a) => a.text).sort()).toEqual(['Training Mi 23.12. gelöscht', 'Training Sa 19.12. gelöscht']);
+    expect(geloescht[0].von).toBe('Manuel');
+    expect(liste[0].text).toBe('Zu- und Absagen Spiel gegen KSV (Mo 14.12.) angelegt');
+    // die ganze Speicherung (beide Trainings) zurück
+    expect((await call('/api/aenderungen/rueckgaengig', { method: 'POST', jar: trainer, body: { gruppe: geloescht[0].gruppe } })).json.anzahl).toBe(2);
+    let d = (await holen()).inhalt.daten;
+    expect(d.events.map((e: any) => e.id)).toEqual(expect.arrayContaining(['e2026-12-19', 'e2026-12-23', 'g1']));
+    expect(d.state.att.g1['p-luis'].s).toBe('nein');
+    // zweimal geht nicht
+    expect((await call('/api/aenderungen/rueckgaengig', { method: 'POST', jar: trainer, body: { gruppe: geloescht[0].gruppe } })).status).toBe(404);
+    // Tippen an derselben Stelle wird zu einer Zeile; wurde die Stelle später von jemand anderem geändert: erst nachfragen
+    await speichern((d) => { d.events.find((e: any) => e.id === 'e2026-12-19').time = '18:30'; });
+    await speichern((d) => { d.events.find((e: any) => e.id === 'e2026-12-19').time = '18:00'; });
+    const zeit = (await call('/api/aenderungen', { jar: trainer })).json.aenderungen.filter((a: any) => a.text === 'Training Sa 19.12. geändert');
+    expect(zeit).toHaveLength(1);
+    const g = await call('/api/dokumente/teamzentrale', { jar: co }), daten = g.json.inhalt.daten;
+    daten.events.find((e: any) => e.id === 'e2026-12-19').time = '17:00';
+    expect((await call('/api/dokumente/teamzentrale', { method: 'PUT', jar: co, body: { basisVersion: g.json.version, inhalt: { basis: {}, daten } } })).status).toBe(200);
+    const k = await call('/api/aenderungen/rueckgaengig', { method: 'POST', jar: trainer, body: { ids: [zeit[0].id] } });
+    expect(k.status).toBe(409);
+    expect(k.json.fehler).toMatch(/danach noch einmal geändert/);
+    expect((await call('/api/aenderungen/rueckgaengig', { method: 'POST', jar: trainer, body: { ids: [zeit[0].id], trotzdem: true } })).status).toBe(200);
+    d = (await holen()).inhalt.daten;
+    expect(d.events.find((e: any) => e.id === 'e2026-12-19').time).toBe('19:00');
+    expect((await call('/api/aenderungen', { jar: trainer })).json.aenderungen[0].quelle).toBe('rueckgaengig');
+  });
+
   it('Frag 11Plan: nur nach Freigabe, Fragen werden je Trainer gespeichert und fortgesetzt', async () => {
     const v = await call('/api/team/verwaltung', { jar: trainer });
     const ich = v.json.ich, bt = v.json.nutzer.find((n: { role: string }) => n.role === 'betreuer');
