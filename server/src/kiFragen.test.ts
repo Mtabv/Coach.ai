@@ -48,6 +48,14 @@ describe('Inaktive Spieler', () => {
   });
 });
 
+describe('Zusagen für die kommende Saison', () => {
+  it('stehen in der Tabelle zusagen', () => {
+    const q: Quelle = { ...QUELLE, daten: { ...QUELLE.daten, state: { ...(QUELLE.daten.state as object), zusage: { '2027/28': { 'p-tom-berg': { w: 'vielleicht', k: 'Job', am: '2026-12-15' } } } } } };
+    const r = sqlAusfuehren(datenbankBauen(q), 'SELECT spieler_id, saison, antwort, kommentar FROM zusagen');
+    expect(r).toContain('p-tom-berg\t2027/28\tvielleicht\tJob');
+  });
+});
+
 describe('Daten für 11Plan KI', () => {
   const db = datenbankBauen(QUELLE);
   const zahl = (sql: string) => Number(sqlAusfuehren(db, sql).trim().split('\n')[2]);

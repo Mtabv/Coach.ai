@@ -40,6 +40,7 @@ CREATE TABLE gastspieler (termin_id TEXT, name TEXT, mannschaft TEXT, notiz TEXT
 CREATE TABLE abwesenheiten (spieler_id TEXT, von TEXT, bis TEXT, grund TEXT, verletzung INTEGER);
 CREATE TABLE noten (termin_id TEXT, spieler_id TEXT, note TEXT, note_zahl REAL);
 CREATE TABLE gespraeche (spieler_id TEXT, datum TEXT, anlass TEXT, ziel TEXT, notizen TEXT, vereinbart TEXT, status TEXT, von TEXT);
+CREATE TABLE zusagen (spieler_id TEXT, saison TEXT, antwort TEXT, kommentar TEXT, geaendert_am TEXT);
 CREATE TABLE dienste (dienst_id TEXT, titel TEXT, von TEXT, bis TEXT, termin_id TEXT, plaetze INTEGER, spieler_id TEXT);
 CREATE TABLE spielbericht_einsatz (termin_id TEXT, spieler_id TEXT, spieler_name TEXT, rolle TEXT, eingewechselt_minute INTEGER, ausgewechselt_minute INTEGER);
 CREATE TABLE spielbericht_tore (termin_id TEXT, minute TEXT, eigenes_tor INTEGER, beschreibung TEXT, spielstand TEXT);
@@ -55,6 +56,7 @@ export const TABELLEN_TEXT = `Tabellen (SQLite):
 - abwesenheiten(spieler_id, von, bis, grund, verletzung 0/1).
 - noten(termin_id, spieler_id, note, note_zahl): Spielernoten aus der Nachbereitung (Schulnoten, kleiner ist besser).
 - gespraeche(spieler_id, datum, anlass, ziel, notizen, vereinbart, status, von): Spielergespräche.
+- zusagen(spieler_id, saison z. B. '2027/28', antwort 'ja'|'nein'|'vielleicht' oder leer (noch offen), kommentar, geaendert_am): Zusage für die kommende Saison, abgefragt im Halbserien-Gespräch. Spieler ohne Zeile haben noch nicht geantwortet.
 - dienste(dienst_id, titel, von, bis, termin_id, plaetze, spieler_id): eine Zeile je eingeteiltem Spieler (spieler_id leer = noch niemand).
 - spielbericht_einsatz(termin_id, spieler_id, spieler_name, rolle 'Startelf'|'Bank', eingewechselt_minute, ausgewechselt_minute): aus dem offiziellen Spielbericht (fussball.de), nur Pflichtspiele.
 - spielbericht_tore(termin_id, minute, eigenes_tor 0/1, beschreibung, spielstand): Tore laut Spielbericht.
@@ -124,6 +126,9 @@ export function datenbankBauen(q: Quelle): DatabaseSync {
     notenIns.run(gid, pid, s(n), Number.isFinite(z) ? z : null);
   }
 
+  const zIns = ins('zusagen', 5);
+  for (const [saison, je] of Object.entries(isObj(st.zusage) ? (st.zusage as Obj) : {}))
+    for (const [pid, z] of Object.entries(isObj(je) ? (je as Obj) : {})) if (isObj(z)) zIns.run(pid, saison, s(z.w), s(z.k), s(z.am));
   const gIns = ins('gespraeche', 8);
   const gespr = (pid: string, g: Obj) => gIns.run(pid, s(g.date), s(g.anlass ?? g.code), s(g.ziel), s(g.notizen), s(g.vereinbart), s(g.status), s(g.who));
   if (isObj(d.talks)) { for (const [pid, l] of Object.entries(d.talks)) for (const g of arr(l)) gespr(pid, g); }

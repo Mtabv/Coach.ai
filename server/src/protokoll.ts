@@ -129,7 +129,7 @@ export function terminText(e: Obj | undefined, id?: string): string {
 const BEREICHE: Record<string, string> = {
   att: 'Zu- und Absagen', grades: 'Noten', guests: 'Gastspieler', rides: 'Fahrgemeinschaften', squad: 'Kader',
   aufst: 'Aufstellung', review: 'Nachbereitung', trRating: 'Trainingsbewertung', plan: 'Spieltagsplan', travel: 'Anreise',
-  released: 'Freigabe', pv: 'Spielersicht', texts: 'Text',
+  released: 'Freigabe', pv: 'Spielersicht', texts: 'Text', zusage: 'Zusagen für die Saison', inaktiv: 'Inaktive Spieler',
 };
 const LISTEN: Record<string, string> = {
   absences: 'Abwesenheit', duties: 'Dienst', units: 'Einheit', exercises: 'Übung', principles: 'Prinzip', todos: 'Aufgabe',

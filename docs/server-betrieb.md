@@ -147,6 +147,14 @@ Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „
 
 Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inaktiv`, Patch r66). Bis zum Vortag zählt der Spieler normal, ab dem Datum nicht mehr: Teilnahme, Zu- und Absagen, Verfügbarkeit, Spieltagskader, Dienste (auch automatisches Umlegen), Gesprächsimpulse, Nachrichten „an alle“ und Auswertungen von 11Plan KI. Im Kader bleibt er grau mit „inaktiv ab …“ sichtbar; „Wieder aktiv setzen“ hebt es auf.
 
+## Zusage für die kommende Saison
+
+Im Halbserien-Gespräch (Kommunikation › Gespräche, Anlass „Halbserien-Gespräch“) gibt es unter „Nach dem Gespräch“
+die Frage „Zusage für die Saison 2027/28“ mit Ja / Vielleicht / Nein und einem Kommentarfeld. Nochmal auf die
+gewählte Antwort tippen setzt sie wieder auf „offen“. Im Kader steht die Antwort in der Spalte „27/28“
+(💬 = Kommentar, beim Darüberfahren sichtbar), darüber lässt sich filtern: Alle, Zugesagt, Vielleicht, Abgesagt, Offen.
+Die Saison wechselt automatisch: ab Juli wird nach der übernächsten Saison gefragt. Auch die 11Plan KI kennt die Zusagen.
+
 ## Login
 
 Es gibt keinen fremden Anmeldedienst. 11Plan verwaltet die Konten selbst. Alle im Trainerteam heißen „Trainer“ und haben dieselben Rechte.
