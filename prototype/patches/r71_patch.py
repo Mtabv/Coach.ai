@@ -49,7 +49,7 @@ function tafelWerkzeuge(b, key, klein) {
   const W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : 'hand', g = b.gegner || {}, eigen = Array.isArray(g.pos) && g.pos.length;
   const knopf = (w, l, t) => `<button type="button" class="${wz === w ? 'on' : ''}" data-twz="${key}|${w}" title="${t}" aria-pressed="${wz === w}">${l}</button>`;
   return `<div class="twz ${klein ? 'klein' : ''}"><span class="seg">${knopf('hand', 'Spieler', 'Spieler setzen und verschieben')}${knopf('pass', '➝ Pass', 'Pass zeichnen: auf dem Feld ziehen')}${knopf('lauf', '⇢ Lauf', 'Laufweg zeichnen (gestrichelt)')}${knopf('dribbling', '〰 Dribbling', 'Dribbling zeichnen (Wellenlinie)')}${knopf('zone', '▭ Zone', 'Zone markieren: Rechteck aufziehen')}${knopf('text', 'T Text', 'Text aufs Feld setzen: auf das Feld tippen')}${knopf('radier', '⌫ Radierer', 'Radierer: Pfeil, Zone, Text oder Gegenspieler antippen')}</span>
-    <span class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tgegner="${key}">${g.an ? 'Gegner ausblenden' : '+ Gegner'}</button>${g.an ? `<select class="f klein" data-tgsel="${key}" aria-label="System des Gegners">${Object.keys(tafelSysteme()).map(k => `<option value="${esc(k)}" ${!eigen && (g.f || '4-4-2') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${eigen ? `<option selected>${esc(g.f || '4-4-2')} (angepasst)</option>` : ''}</select>` : ''}
+    <span class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tgegner="${key}" title="${g.an ? 'Alle Gegner ausblenden' : 'Gegnerische Mannschaft mit System einblenden'}">${g.an ? 'Gegner ausblenden' : '+ Gegner (Mannschaft)'}</button><button type="button" class="btn ghost small" data-tgegner1="${key}" title="Einen einzelnen Gegenspieler hinzufügen">+ Gegenspieler</button>${g.an ? `<select class="f klein" data-tgsel="${key}" aria-label="System des Gegners">${Object.keys(tafelSysteme()).map(k => `<option value="${esc(k)}" ${!eigen && (g.f || '4-4-2') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${eigen ? `<option selected>${esc(g.f || '4-4-2')} (angepasst)</option>` : ''}</select>` : ''}
     <button type="button" class="btn ghost small" data-tballan="${key}">${Array.isArray(b.ball) ? 'Ball weg' : '+ Ball'}</button>
     ${(b.pfeile || []).length || (b.zonen || []).length || (b.texte || []).length ? `<button type="button" class="btn ghost small" data-tzleer="${key}">Zeichnungen löschen</button>` : ''}</span></div>`;
 }
@@ -70,6 +70,10 @@ rep("""Positionen lassen sich auf dem Feld verschieben. Das gilt genauso für di
 rep("  else if (d.komtab) {", """  else if (d.tquer) { state.tafelQuer = !state.tafelQuer; render(); }
   else if (d.twz) { const [key, w] = d.twz.split('|'); state.tafelWerkzeug = w === 'hand' ? null : { b: key, w }; state.tafelSpot = null; render(); }
   else if (d.tgegner) { const b = tafelBoard(d.tgegner); if (b) { b.gegner = b.gegner || { f: '4-4-2', pos: null }; b.gegner.an = !b.gegner.an; b.at = TODAY; render(); } }
+  else if (d.tgegner1) { const b = tafelBoard(d.tgegner1); if (!b) return; const g = b.gegner = b.gegner || { f: '4-4-2', pos: null };
+    if (!g.an) { g.an = true; g.pos = []; } else g.pos = gegnerF(b).map(r => [...r]);
+    const n = g.pos.length; g.pos.push(['G', 60 + (n % 4) * 5, 30 + (n % 5) * 10]); b.at = TODAY;
+    state.flash = 'Gegenspieler hinzugefügt (in der Mitte der gegnerischen Hälfte). Einfach dorthin ziehen, wo er stehen soll.'; render(); }
   else if (d.tballan) { const b = tafelBoard(d.tballan); if (b) { b.ball = Array.isArray(b.ball) ? null : [50, 50]; b.at = TODAY; render(); } }
   else if (d.tzleer) { const b = tafelBoard(d.tzleer); if (b && confirm('Alle Pfeile, Zonen und Texte auf diesem Feld löschen?')) { b.pfeile = []; b.zonen = []; b.texte = []; b.at = TODAY; render(); } }
   else if (d.komtab) {""")
@@ -133,9 +137,10 @@ rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-i
 .tpitch.radier .tsvg { pointer-events: auto; } .tpitch.radier .thit { pointer-events: stroke; cursor: pointer; } .tpitch.radier .tzone { pointer-events: all; cursor: pointer; } .tpitch.radier .tpf { pointer-events: none; }
 .gspot .dot { background: #c92a2a; color: #fff; border-color: #fff; font-size: 11px; }
 .tpitch.halb .gspot .dot { font-size: 9px; }
-.tballel { position: absolute; z-index: 2; width: 16px; height: 16px; transform: translate(-50%, -50%); border-radius: 50%; cursor: grab; touch-action: none;
-  background: radial-gradient(circle at 35% 35%, #fff 0 45%, #ddd 46% 60%, #222 61% 100%); box-shadow: 0 1px 3px rgba(0,0,0,.5); }
-.tpitch.halb .tballel { width: 12px; height: 12px; }
+.tballel { position: absolute; z-index: 2; width: 20px; height: 20px; transform: translate(-50%, -50%); border-radius: 50%; cursor: grab; touch-action: none;
+  background: center / 100% 100% no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-50 -50 100 100'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Ccircle r='47'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle r='47' fill='%23fff'/%3E%3Cg clip-path='url(%23c)' fill='%23111' stroke='%23111' stroke-width='3' stroke-linejoin='round'%3E%3Cpolygon points='0,-17 16.2,-5.3 10,13.8 -10,13.8 -16.2,-5.3'/%3E%3Cpolygon points='0,-58 22,-43 14,-38 0,-41 -14,-38 -22,-43'/%3E%3Cpolygon points='55,-18 52,8 44,4 40,-9 44,-22'/%3E%3Cpolygon points='34,47 10,54 10,45 20,35 32,36'/%3E%3Cpolygon points='-34,47 -10,54 -10,45 -20,35 -32,36'/%3E%3Cpolygon points='-55,-18 -52,8 -44,4 -40,-9 -44,-22'/%3E%3Cline x1='0' y1='-17' x2='0' y2='-40' fill='none'/%3E%3Cline x1='16.2' y1='-5.3' x2='41' y2='-12' fill='none'/%3E%3Cline x1='10' y1='13.8' x2='24' y2='35' fill='none'/%3E%3Cline x1='-10' y1='13.8' x2='-24' y2='35' fill='none'/%3E%3Cline x1='-16.2' y1='-5.3' x2='-41' y2='-12' fill='none'/%3E%3C/g%3E%3Ccircle r='47' fill='none' stroke='%23111' stroke-width='3'/%3E%3C/svg%3E");
+  box-shadow: 0 1px 4px rgba(0,0,0,.55); }
+.tpitch.halb .tballel { width: 15px; height: 15px; }
 .ttext { position: absolute; z-index: 3; transform: translate(-50%, -50%); background: rgba(255,255,255,.92); color: #17221d; font-size: 12px; font-weight: 600; line-height: 1.25;
   padding: 2px 6px; border-radius: 4px; max-width: 45%; white-space: pre-wrap; text-align: center; cursor: grab; touch-action: none; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
 .tpitch.halb .ttext { font-size: 10px; } .tpitch.zeichnen .ttext { pointer-events: none; }

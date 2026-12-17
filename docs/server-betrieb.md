@@ -159,7 +159,8 @@ Darunter (aufklappbar) die **Standards**: einzeln gespeicherte Halbfelder (state
 löschbar, unabhängig von den Tafeln. Ein neuer Standard übernimmt zunächst die Besetzung der gerade offenen Tafel.
 
 **Gegner, Ball, Pfeile, Zonen** (auf Tafeln und Standards, je Feld eine Werkzeugleiste): „+ Gegner“ blendet eine
-gegnerische Mannschaft in Rot ein (eigenes System, gespiegelt, Positionen verschiebbar), „+ Ball“ einen verschiebbaren Ball.
+gegnerische Mannschaft in Rot ein (eigenes System, gespiegelt, Positionen verschiebbar), „+ Gegenspieler“ einen einzelnen
+Gegner („G“), „+ Ball“ einen verschiebbaren Fußball.
 Werkzeuge: Spieler (setzen/verschieben), Pass (durchgezogener Pfeil), Lauf (gestrichelt), Dribbling (Wellenlinie), Zone
 (Rechteck aufziehen), Text (aufs Feld tippen; ziehen verschiebt, antippen ändert), Radierer (Pfeil, Zone, Text oder einzelnen
 Gegenspieler antippen). Unter jedem Feld ein Notizfeld. „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
