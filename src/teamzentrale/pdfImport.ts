@@ -8,7 +8,7 @@
 import { ausschneiden, pdfOeffnen, seiteZeichnen, skizzeFinden, type Rahmen } from './pdfSkizzen';
 
 export interface KiFeldInfo { key: string; label: string; hinweis?: string; optionen?: { wert: string; label: string }[] }
-interface Analyse { thema: string; uebungen: { seite: number; phase: string; skizze: (Rahmen & { seite: number }) | null; felder: Record<string, string> }[] }
+interface Analyse { thema: string; uebungen: { seite: number; phase: string; skizze: { seite: number; rahmen: Rahmen | null } | null; felder: Record<string, string> }[] }
 interface Eintrag { an: boolean; phase: string; f: Record<string, string>; bild: string | null; seite: number }
 
 const g = <T,>(n: string): T | undefined => { try { return (0, eval)(n) as T; } catch { return undefined; } };
@@ -19,7 +19,7 @@ const TEXTE: [string, string, number][] = [['aufbau', 'Aufbau', 4], ['ablauf', '
 
 let lage: {
   datei: string; status: 'lesen' | 'fertig' | 'fehler'; text: string; thema: string; liste: Eintrag[];
-  reiter: number; einheit: boolean; einheitName: string; prOpt: string; artOpt: string; seiten: Map<number, HTMLCanvasElement>;
+  reiter: number; einheit: boolean; hinweis?: string; einheitName: string; prOpt: string; artOpt: string; seiten: Map<number, HTMLCanvasElement>;
 } | null = null;
 let fenster: HTMLElement | null = null;
 
@@ -28,32 +28,34 @@ function stil() {
   const s = document.createElement('style'); s.id = 'pi-stil';
   s.textContent = `
   .pi-hg { position: fixed; inset: 0; z-index: 900; background: rgba(10,20,15,.55); display: flex; align-items: flex-start; justify-content: center; padding: 3vh 12px; overflow: auto; }
-  .pi { background: var(--card, #fff); color: inherit; width: min(1080px, 100%); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.3); display: flex; flex-direction: column; max-height: 94vh; }
+  .pi { background: var(--panel, #fff); color: var(--ink, #17221d); border: 1px solid var(--line, #d9e0dc); width: min(1080px, 100%); border-radius: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.3); display: flex; flex-direction: column; max-height: 94vh; }
   .pi-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px 8px; }
   .pi-kopf h2 { margin: 0; font-size: 20px; }
-  .pi-kopf small { display: block; color: var(--muted, #789); font-size: 13px; font-weight: 400; }
-  .pi-reiter { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line, #dde3e0); overflow-x: auto; }
-  .pi-reiter button { border: 0; background: none; padding: 10px 12px; font: inherit; font-size: 14px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; color: var(--muted, #678); }
-  .pi-reiter button.on { border-bottom-color: var(--accent, #1f6f4a); color: inherit; font-weight: 600; }
+  .pi-kopf small { display: block; color: var(--muted, #5b6a63); font-size: 13px; font-weight: 400; }
+  .pi-reiter { display: flex; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line, #d9e0dc); overflow-x: auto; }
+  .pi-reiter button { border: 0; background: none; padding: 10px 12px; font: inherit; font-size: 14px; cursor: pointer; border-bottom: 3px solid transparent; white-space: nowrap; color: var(--muted, #5b6a63); }
+  .pi-reiter button.on { border-bottom-color: var(--accent, #1f6f4a); color: var(--ink, #17221d); font-weight: 600; }
   .pi-reiter button.aus { text-decoration: line-through; opacity: .6; }
   .pi-inhalt { padding: 16px 20px; overflow: auto; flex: 1; }
-  .pi-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--line, #dde3e0); }
+  .pi-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid var(--line, #d9e0dc); }
   .pi-fuss .note { flex: 1; min-width: 200px; }
   .pi-liste { display: grid; gap: 8px; }
-  .pi-zeile { display: grid; grid-template-columns: 28px 120px 1fr auto; gap: 12px; align-items: center; padding: 8px; border: 1px solid var(--line, #dde3e0); border-radius: 10px; }
+  .pi-zeile { display: grid; grid-template-columns: 28px 120px 1fr auto; gap: 12px; align-items: center; padding: 8px; border: 1px solid var(--line, #d9e0dc); border-radius: 10px; }
   .pi-zeile.aus { opacity: .55; }
   .pi-zeile input[type=checkbox], .pi-einheit input[type=checkbox] { width: 20px; height: 20px; }
-  .pi-zeile img, .pi-zeile .pi-leer { width: 120px; height: 80px; object-fit: contain; background: #f2f4f3; border-radius: 6px; display: block; }
-  .pi-zeile .pi-leer { display: grid; place-items: center; font-size: 12px; color: var(--muted, #789); }
-  .pi-zeile b { display: block; } .pi-zeile small { color: var(--muted, #789); }
-  .pi-einheit { margin-top: 16px; padding: 12px; border-radius: 10px; background: var(--soft, #eef5f1); display: grid; gap: 8px; }
+  .pi-zeile img, .pi-zeile .pi-leer { width: 120px; height: 80px; object-fit: contain; background: var(--bg, #f3f5f4); border-radius: 6px; display: block; }
+  .pi-zeile .pi-leer { display: grid; place-items: center; font-size: 12px; color: var(--muted, #5b6a63); }
+  .pi-zeile b { display: block; } .pi-zeile small { color: var(--muted, #5b6a63); }
+  .pi-einheit { margin-top: 16px; padding: 12px; border-radius: 10px; background: var(--accent-soft, #e2f0e8); display: grid; gap: 8px; }
   .pi-einheit label.pi-haken { display: flex; gap: 10px; align-items: center; font-weight: 600; }
   .pi-form { display: grid; gap: 10px; }
   .pi-g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .pi-g2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .pi-form label { display: grid; gap: 4px; font-size: 13px; }
-  .pi-form input, .pi-form select, .pi-form textarea { font: inherit; font-size: 14px; width: 100%; box-sizing: border-box; }
-  .pi-bild img { width: 100%; border-radius: 8px; display: block; background: #f2f4f3; }
+  .pi-form input, .pi-form select, .pi-form textarea, .pi-einheit input[type=text] { font: inherit; font-size: 14px; width: 100%; box-sizing: border-box; background: var(--bg, #fff); color: var(--ink, #17221d); border: 1px solid var(--line, #d9e0dc); border-radius: 8px; padding: 8px 10px; }
+  .pi-form input[type=checkbox] { width: 20px; padding: 0; }
+  .pi .note { color: var(--muted, #5b6a63); }
+  .pi-bild img { width: 100%; border-radius: 8px; display: block; background: var(--bg, #f3f5f4); }
   .pi-bild .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .pi-warten { display: flex; align-items: center; gap: 12px; padding: 30px 0; }
   .pi-kreis { width: 20px; height: 20px; border-radius: 50%; border: 3px solid currentColor; border-right-color: transparent; animation: diktatDreh .8s linear infinite; }
@@ -116,17 +118,22 @@ export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], option
     meine.liste = b.uebungen.map((u) => ({ an: true, phase: u.phase, f: { ...u.felder }, bild: null, seite: u.skizze?.seite || u.seite || 0 }));
     meine.text = 'Skizzen werden aus dem PDF ausgeschnitten …'; zeichnen();
     const dok = await dokLaden;
+    if (!dok) meine.hinweis = 'Die Seiten des PDFs konnten im Browser nicht gezeichnet werden – Skizzen bitte als eigenes Bild hinzufügen.';
     if (dok) {
+      // Ohne Seitenangabe der KI: bei „eine Übung je Seite“ die Seite aus der Reihenfolge nehmen.
+      const jeSeite = dok.numPages === meine.liste.length;
       for (const [i, u] of b.uebungen.entries()) {
-        const nr = u.skizze?.seite || 0;
+        const nr = u.skizze?.seite || (jeSeite ? i + 1 : 0);
         if (nr < 1 || nr > dok.numPages) continue;
+        meine.liste[i].seite = nr;
         try {
           let c = meine.seiten.get(nr);
           if (!c) { c = await seiteZeichnen(dok, nr); meine.seiten.set(nr, c); }
-          const bereich = skizzeFinden(c, u.skizze);
+          const bereich = skizzeFinden(c, u.skizze?.rahmen ?? null);
           if (bereich) meine.liste[i].bild = ausschneiden(c, bereich);
         } catch (e) { console.warn('Skizze', e); }
       }
+      if (!meine.liste.some((e) => e.bild)) meine.hinweis = 'Es wurden keine Skizzen gefunden. Im Reiter der Übung kannst du „Ganze Seite nehmen“ oder ein eigenes Bild wählen.';
     }
     meine.status = 'fertig';
     meine.reiter = meine.liste.length === 1 ? 0 : -1;
@@ -150,6 +157,7 @@ function uebersicht(): string {
   const L = lage!;
   const n = L.liste.filter((e) => e.an).length;
   return `${L.thema ? `<p style="margin-top:0"><b>Thema:</b> ${esc(L.thema)}</p>` : ''}
+    ${L.hinweis ? `<div class="warnbox">${esc(L.hinweis)}</div>` : ''}
     <p class="note" style="margin-top:0">${L.liste.length === 1 ? '1 Übung' : `${L.liste.length} Übungen`} erkannt. Haken weg = wird nicht übernommen. Antippen öffnet die Übung zum Prüfen.</p>
     <div class="pi-liste">${L.liste.map((e, i) => `<div class="pi-zeile ${e.an ? '' : 'aus'}">
       <input type="checkbox" data-pi-an="${i}" ${e.an ? 'checked' : ''} aria-label="Übung übernehmen">
@@ -186,7 +194,7 @@ function uebungsReiter(i: number): string {
 function zeichnen() {
   const L = lage, box = fenster?.querySelector<HTMLElement>('.pi');
   if (!L || !box) return;
-  const kopf = `<div class="pi-kopf"><h2>Übungen aus PDF übernehmen<small>${esc(L.datei)}</small></h2><button class="ib" data-pi-zu="1" aria-label="Schließen" style="font-size:22px;background:none;border:0;cursor:pointer">✕</button></div>`;
+  const kopf = `<div class="pi-kopf"><h2>Übungen aus PDF übernehmen<small>${esc(L.datei)}</small></h2><button class="ib" data-pi-zu="1" aria-label="Schließen" style="font-size:22px;background:none;border:0;cursor:pointer;color:inherit">✕</button></div>`;
   if (L.status !== 'fertig') {
     box.innerHTML = `${kopf}<div class="pi-inhalt">${L.status === 'lesen' ? `<div class="pi-warten"><span class="pi-kreis"></span><span>${esc(L.text)}</span></div>` : `<div class="warnbox">${esc(L.text)}</div>`}</div>
       <div class="pi-fuss"><span class="note"></span><button class="btn ghost" data-pi-zu="1">${L.status === 'fehler' ? 'Schließen' : 'Abbrechen'}</button></div>`;

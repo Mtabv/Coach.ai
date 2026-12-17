@@ -129,7 +129,7 @@ Regeln:
 - „thema“: das übergeordnete Thema der Einheit, wenn das PDF eines nennt (sonst "").
 - „phase“: die Angabe wie „Aufwärmen 1“, „Hauptteil 2“, „Schlussteil“, sonst "".
 - „name“: die Überschrift der Übung (normal geschrieben, nicht in Großbuchstaben).
-- „skizze“: wo die Zeichnung oder das Bild der Übung liegt: „seite“ (1 = erste Seite) und der Rahmen in Prozent der Seitenbreite und -höhe, gemessen von oben links („links“, „oben“, „rechts“, „unten“, je 0 bis 100). Nur die Skizze selbst, ohne Text daneben. Gibt es keine Skizze, „seite“ 0.
+- „skizze“: wo die Zeichnung oder das Bild der Übung liegt. „seite“ = Seitenzahl im PDF (1 = erste Seite). Der Rahmen in Prozent der Seitenbreite bzw. -höhe, gemessen von der linken oberen Ecke der Seite, je 0 bis 100: „links“ und „rechts“ waagerecht, „oben“ und „unten“ senkrecht. Beispiel: Skizze in der oberen linken Seitenhälfte → links 5, oben 15, rechts 50, unten 40. Nur die Skizze selbst, ohne Text daneben. Gibt es keine Skizze, „seite“ 0 und alle Werte 0.
 - Art: für Aufwärmen „Fußballspezifische Erwärmung“, sonst die passende Art, falls erlaubt.
 - „Tipps und Korrekturen“ gehören zu den Coaching-Schwerpunkten.
 - Dauer nur, wenn das PDF sie nennt (nur die Zahl in Minuten), sonst "".
@@ -142,7 +142,7 @@ Regeln:
 - Ignoriere Werbung, QR-Codes, Seitenzahlen und Altersklassen-Angaben der Plattform.
 - Antworte auf Deutsch.`;
 
-export interface PdfUebung { seite: number; phase: string; skizze: { seite: number; links: number; oben: number; rechts: number; unten: number } | null; felder: Record<string, string> }
+export interface PdfUebung { seite: number; phase: string; skizze: { seite: number; rahmen: { links: number; oben: number; rechts: number; unten: number } | null } | null; felder: Record<string, string> }
 export interface PdfAnalyse { thema: string; uebungen: PdfUebung[] }
 
 /** Schema für die PDF-Analyse: Thema und eine Liste von Übungen mit Skizzen-Rahmen und den Feldern der Maske. */
@@ -188,9 +188,12 @@ export function kiPdfDienst(apiKey: string, baseURL?: string) {
       thema: typeof roh.thema === 'string' ? roh.thema.trim().slice(0, 200) : '',
       uebungen: liste.map((u: Record<string, unknown>) => {
         const k = (u?.skizze ?? {}) as Record<string, unknown>, seite = typeof k.seite === 'number' && k.seite >= 1 ? Math.floor(k.seite) : 0;
-        const r = { links: z(k.links), oben: z(k.oben), rechts: z(k.rechts), unten: z(k.unten) };
-        const ok = seite > 0 && r.rechts - r.links >= 3 && r.unten - r.oben >= 3;
-        return { seite, phase: typeof u?.phase === 'string' ? u.phase.trim().slice(0, 60) : '', skizze: ok ? { seite, ...r } : null, felder: felderAus(a.felder, u?.felder) };
+        // Manche Antworten kommen als Anteil (0 bis 1) statt in Prozent: umrechnen.
+        const roh4 = [k.links, k.oben, k.rechts, k.unten].map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : 0));
+        const faktor = Math.max(...roh4) > 0 && Math.max(...roh4) <= 1 ? 100 : 1;
+        const [links, oben, rechts, unten] = roh4.map((v) => z(v * faktor));
+        const rahmen = rechts - links >= 3 && unten - oben >= 3 ? { links, oben, rechts, unten } : null;
+        return { seite, phase: typeof u?.phase === 'string' ? u.phase.trim().slice(0, 60) : '', skizze: seite > 0 ? { seite, rahmen } : null, felder: felderAus(a.felder, u?.felder) };
       }).filter((u) => u.felder.name || u.felder.ablauf || u.felder.aufbau),
     };
   };

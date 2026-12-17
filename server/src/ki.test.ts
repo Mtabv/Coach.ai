@@ -46,16 +46,18 @@ describe('KI-Verteilung', () => {
 
   it('erkennt mehrere Übungen im PDF samt Skizzen-Rahmen', async () => {
     const u = (name: string, seite: number) => ({ phase: 'Hauptteil 1', skizze: { seite, links: 4, oben: 15, rechts: 50, unten: 39 }, felder: { name, art: 'Spielform', aufbau: 'Feld', ziel: '' } });
-    antwort = { status: 200, body: msg(JSON.stringify({ thema: 'Spielaufbau', uebungen: [u('Erste', 1), { ...u('Zweite', 0), skizze: { seite: 0, links: 0, oben: 0, rechts: 0, unten: 0 } }, u('', 3)] })) };
+    antwort = { status: 200, body: msg(JSON.stringify({ thema: 'Spielaufbau', uebungen: [u('Erste', 1), { ...u('Zweite', 0), skizze: { seite: 0, links: 0, oben: 0, rechts: 0, unten: 0 } }, u('', 3), { ...u('Vierte', 4), skizze: { seite: 4, links: 0.05, oben: 0.15, rechts: 0.5, unten: 0.4 } }, { ...u('Fünfte', 5), skizze: { seite: 5, links: 0, oben: 0, rechts: 0, unten: 0 } }] })) };
     const pdf = Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64');
     const r = await kiPdfDienst('sk', url)({ pdf, felder: FELDER });
     const inhalt = letzte.body.messages[0].content;
     expect(inhalt[0]).toEqual({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } });
     expect(letzte.body.output_config.format.schema.properties.uebungen.type).toBe('array');
     expect(r.thema).toBe('Spielaufbau');
-    expect(r.uebungen.map((x) => x.felder.name)).toEqual(['Erste', 'Zweite', '']);
-    expect(r.uebungen[0].skizze).toEqual({ seite: 1, links: 4, oben: 15, rechts: 50, unten: 39 });
+    expect(r.uebungen.map((x) => x.felder.name)).toEqual(['Erste', 'Zweite', '', 'Vierte', 'Fünfte']);
+    expect(r.uebungen[0].skizze).toEqual({ seite: 1, rahmen: { links: 4, oben: 15, rechts: 50, unten: 39 } });
     expect(r.uebungen[1].skizze).toBeNull();
+    expect(r.uebungen[3].skizze).toEqual({ seite: 4, rahmen: { links: 5, oben: 15, rechts: 50, unten: 40 } });
+    expect(r.uebungen[4].skizze).toEqual({ seite: 5, rahmen: null });
     await expect(kiPdfDienst('sk', url)({ pdf: Buffer.from('kein pdf').toString('base64'), felder: FELDER })).rejects.toThrow(/kein PDF/);
   });
 
