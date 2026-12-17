@@ -182,6 +182,8 @@ Gespeichert in b.varianten = [{id, name, schritte, schritt}] und b.variante; die
 b.schritte (ihr Eintrag hat schritte: null). Bleibt nur eine Variante übrig, entfällt die Leiste.
 **Farbe** wird im Dropdown neben den Werkzeugen gewählt und gilt für alle neuen Pfeile, Zonen und Texte, bis man sie ändert
 (`state.tafelFarbe`, nur Ansicht).
+**Spieler und Gegner einfärben:** „Färben“ + Farbe wählen, dann einen Spieler oder Gegner antippen: der Punkt bekommt einen
+farbigen Ring (Farbe „Standard“ nimmt ihn weg). Gespeichert je Position in b.ringe / b.gringe ({index: farbe}).
 **Für Spieler freigeben** (Knopf neben „Löschen“ bzw. bei jedem Standard): fragt wie beim Löschen, ob das Team eine
 Mitteilung mit Push bekommt (`window.__11planFreigabe` aus `src/teamzentrale/loeschen.ts`). Gesetzt wird `b.freigabe = true`;
 nochmals antippen nimmt die Freigabe zurück. Die Spieler-App zeigt dann den Reiter **„Taktik“**: freigegebene Tafeln und
