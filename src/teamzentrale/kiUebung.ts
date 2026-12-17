@@ -135,7 +135,7 @@ function pdfStarten(datei: File | undefined) {
   if (!datei) return;
   if (kiBereit === false) { melden('KI noch nicht eingerichtet: Auf dem Server fehlt der Anthropic-Schlüssel (ANTHROPIC_API_KEY in deploy/.env).', 'warn'); return; }
   const opt = (id: string) => (document.getElementById(id) as HTMLSelectElement | null)?.innerHTML ?? '';
-  void import('./pdfImport').then((m) => m.pdfImportOeffnen(datei, felderBeschreiben(), { prinzip: opt('ue-p'), art: opt('ue-k') }))
+  void import('./pdfImport').then((m) => m.pdfImportOeffnen(datei, felderBeschreiben(), { prinzip: opt('ue-p'), art: opt('ue-k'), spielphase: opt('ue-ph') }))
     .catch(() => melden('Der PDF-Import konnte nicht geladen werden. Bitte die Seite neu laden.', 'warn'));
 }
 

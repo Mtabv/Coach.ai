@@ -23,7 +23,7 @@ const TEXTE: [string, string, number][] = [['aufbau', 'Aufbau', 4], ['ablauf', '
 
 let lage: {
   datei: string; status: 'lesen' | 'fertig' | 'fehler'; text: string; thema: string; liste: Eintrag[];
-  reiter: number; einheit: boolean; hinweis?: string; einheitName: string; prOpt: string; artOpt: string; seiten: Map<number, HTMLCanvasElement>;
+  reiter: number; einheit: boolean; hinweis?: string; einheitName: string; prOpt: string; artOpt: string; phOpt: string; seiten: Map<number, HTMLCanvasElement>;
 } | null = null;
 let fenster: HTMLElement | null = null;
 
@@ -90,9 +90,9 @@ function bildVerkleinern(f: File, max = 1600): Promise<string> {
 }
 
 /** Import starten: Fenster öffnen, PDF an die KI schicken, Skizzen ausschneiden. */
-export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], optionen: { prinzip: string; art: string }) {
+export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], optionen: { prinzip: string; art: string; spielphase?: string }) {
   stil();
-  lage = { datei: datei.name, status: 'lesen', text: 'Das PDF wird gelesen …', thema: '', liste: [], reiter: -1, einheit: false, einheitName: '', prOpt: optionen.prinzip, artOpt: optionen.art, seiten: new Map() };
+  lage = { datei: datei.name, status: 'lesen', text: 'Das PDF wird gelesen …', thema: '', liste: [], reiter: -1, einheit: false, einheitName: '', prOpt: optionen.prinzip, artOpt: optionen.art, phOpt: optionen.spielphase || '<option value="">ohne Spielphase</option>', seiten: new Map() };
   fenster?.remove();
   fenster = document.createElement('div');
   fenster.className = 'pi-hg';
@@ -163,12 +163,12 @@ function uebersicht(): string {
     <div class="pi-liste">${L.liste.map((e, i) => `<div class="pi-zeile ${e.an ? '' : 'aus'}">
       <input type="checkbox" data-pi-an="${i}" ${e.an ? 'checked' : ''} aria-label="Übung übernehmen">
       ${e.bild ? `<img src="${e.bild}" alt="">` : '<span class="pi-leer">keine Skizze</span>'}
-      <div><b>${esc(e.f.name || 'Ohne Namen')}</b><small>${[e.phase, e.f.art, e.f.spieler && `${e.f.spieler} Spieler`, e.f.feld, e.f.dauer && `${e.f.dauer} min`].filter(Boolean).map((x) => esc(String(x))).join(' · ')}</small></div>
+      <div><b>${esc(e.f.name || 'Ohne Namen')}</b><small>${[e.f.spielphase || 'ohne Spielphase', e.phase, e.f.art, e.f.spieler && `${e.f.spieler} Spieler`, e.f.feld, e.f.dauer && `${e.f.dauer} min`].filter(Boolean).map((x) => esc(String(x))).join(' · ')}</small></div>
       <button class="btn ghost small" data-pi-reiter="${i}">Prüfen ›</button></div>`).join('')}</div>
     <div class="pi-einheit">
       <label class="pi-haken"><input type="checkbox" data-pi-einheit="1" ${L.einheit ? 'checked' : ''}> Zu einer Trainingseinheit zusammenfassen</label>
       ${L.einheit ? `<label class="fl">Name der Einheit<input type="text" class="f" data-pi-ename="1" value="${esc(L.einheitName)}"></label>
-      <span class="note">Die ${n} Übungen kommen in dieser Reihenfolge in die Einheit. Nach „Übernehmen“ öffnet sich „Trainingseinheit zusammenstellen“: dort Prinzip und Training wählen und speichern.</span>` : '<span class="note">Sonst landen die Übungen nur einzeln im Übungspool.</span>'}
+      <span class="note">Die ${n} Übungen kommen in dieser Reihenfolge in die Einheit. Nach „Übernehmen“ öffnet sich „Trainingseinheit zusammenstellen“: dort Spielphase, Prinzip und Training prüfen und speichern.</span>` : '<span class="note">Sonst landen die Übungen nur einzeln im Übungspool.</span>'}
     </div>`;
 }
 
@@ -178,6 +178,7 @@ function uebungsReiter(i: number): string {
   return `<div class="pi-form">
     <label class="pi-haken" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-pi-an="${i}" ${e.an ? 'checked' : ''} style="width:20px;height:20px"> Diese Übung übernehmen${e.phase ? ` <span class="note">(${esc(e.phase)}${e.seite ? `, Seite ${e.seite}` : ''})</span>` : ''}</label>
     <div class="pi-g3">${ein('name', 'Name *')}
+      <label>Spielphase<select class="f" data-pi-feld="spielphase">${optionenMit(lage!.phOpt, f.spielphase || '')}</select></label>
       <label>Prinzip (optional)<select class="f" data-pi-feld="prinzip">${optionenMit(lage!.prOpt, f.prinzip || '')}</select></label>
       <label>Art<select class="f" data-pi-feld="art">${optionenMit(lage!.artOpt, f.art || '')}</select></label>
       ${ein('spieler', 'Spieler')}${ein('feld', 'Feld')}${ein('dauer', 'Dauer in Minuten', 'number')}</div>
@@ -261,7 +262,7 @@ function uebernehmen() {
   const ids: string[] = [], basis = Date.now();
   L.liste.filter((e) => e.an).forEach((e, i) => {
     const f = e.f, id = 'xn' + (basis + i);
-    ex.push({ id, name: (f.name || '').trim().slice(0, 120), pr: f.prinzip || null, kind: f.art || artStd, players: (f.spieler || '').trim() || '–', field: (f.feld || '').trim() || '–', min: Number(/\d+/.exec(f.dauer || '')?.[0]) || 20, src: 'Trainer' });
+    ex.push({ id, name: (f.name || '').trim().slice(0, 120), ph: f.spielphase || null, pr: f.prinzip || null, kind: f.art || artStd, players: (f.spieler || '').trim() || '–', field: (f.feld || '').trim() || '–', min: Number(/\d+/.exec(f.dauer || '')?.[0]) || 20, src: 'Trainer' });
     exd[id] = [f.ziel || '', f.aufbau || '', f.ablauf || '', f.coaching || '', f.variationen || ''];
     if (e.bild) imgs['ex-' + id] = e.bild;
     ids.push(id);
@@ -273,7 +274,9 @@ function uebernehmen() {
     const prs = ex.filter((x) => ids.includes(String(x.id))).map((x) => x.pr).filter(Boolean) as string[];
     // Prinzip nur, wenn die Übungen eins haben – sonst „ohne Prinzip“ (kein Ersatz).
     const pr = prs[0] || null;
-    state.nu = { name, pr, ex: ids, date: '' };
+    // Spielphase der Einheit nur, wenn alle Übungen dieselbe haben.
+    const phs = [...new Set(L.liste.filter((e) => e.an).map((e) => e.f.spielphase || ''))];
+    state.nu = { name, ph: phs.length === 1 && phs[0] ? phs[0] : null, pr, ex: ids, date: '' };
     state.nuPhase = 'alle';
     state.flash = `${ids.length} Übungen sind jetzt im Übungspool. Hier die Einheit prüfen, Prinzip und Training wählen und speichern.`;
     nach('einheit-neu');
