@@ -165,6 +165,12 @@ Werkzeuge: Spieler (setzen/verschieben), Pass (durchgezogener Pfeil), Lauf (gest
 Gegenspieler antippen). Unter jedem Feld ein Notizfeld. „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
 Das große Feld steht hochkant (gegnerisches Tor oben, Spielerliste daneben); „↔ Quer“ schaltet auf quer um.
 
+**Abläufe (Animation)**, auf Tafeln und Standards: Schrittleiste „Ablauf 1 2 3 · + Schritt · Schritt löschen ·
+▶ Abspielen · Tempo“. „+ Schritt“ übernimmt Positionen von Spielern, Gegnern und Ball (ohne Pfeile und Texte, Zonen bleiben);
+dann verschieben. Pfeile und Texte gehören zum Schritt, in dem sie gezeichnet wurden, und wachsen beim Abspielen mit,
+während sich alles zum nächsten Schritt bewegt. Die nächste Schrittnummer antippen spielt nur diesen Übergang ab.
+Gespeichert in b.schritte/b.schritt; die sichtbaren Felder einer Tafel sind immer der angezeigte Schritt.
+
 **Probespieler** (state.probespieler) lassen sich mit Name und Position hinzufügen und stehen nur in Taktiktafel und
 Standards zur Verfügung, nicht im Kader und nicht am Spieltag. Entfernen nimmt sie auch von allen Tafeln und Standards.
 
