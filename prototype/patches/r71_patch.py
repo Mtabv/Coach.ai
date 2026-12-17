@@ -10,9 +10,10 @@ def rep(a, b, count=1):
 # Alle Koordinaten wie bei den Spielern (x entlang des Platzes, eigenes Tor bei 0; y quer), dargestellt je nach Feld.
 a0 = s.index("function tafelFeld(T, b, key, art) {"); a1 = s.index("function tafelSystemWahl(")
 s = s[:a0] + r"""/** Platzkoordinaten -> Prozent auf dem Feld (quer, Halbfeld offensiv oder defensiv) und zurück. */
-const tMap = (art, x, y) => art === 'offensiv' ? [y, 100 - x] : art === 'defensiv' ? [100 - y, x] : [x, y];
-const tUnmap = (art, l, o) => art === 'offensiv' ? [100 - o, l] : art === 'defensiv' ? [o, 100 - l] : [l, o];
-const tMass = art => art ? [68, 52.5] : [105, 68];
+// art: null = großes Feld quer, 'hoch' = großes Feld hochkant (gegnerisches Tor oben), 'offensiv'/'defensiv' = Halbfeld
+const tMap = (art, x, y) => art === 'offensiv' || art === 'hoch' ? [y, 100 - x] : art === 'defensiv' ? [100 - y, x] : [x, y];
+const tUnmap = (art, l, o) => art === 'offensiv' || art === 'hoch' ? [100 - o, l] : art === 'defensiv' ? [o, 100 - l] : [l, o];
+const tMass = art => art === 'hoch' ? [68, 105] : art ? [68, 52.5] : [105, 68];
 /** Gegner: gespiegelte Formation (spielt auf unser Tor) oder verschobene Positionen. */
 const gegnerF = b => { const g = b.gegner || {}; if (Array.isArray(g.pos) && g.pos.length) return g.pos;
   const sys = tafelSysteme(); return (sys[g.f] || sys['4-4-2'] || Object.values(sys)[0]).map(([q, x, y]) => [q, 100 - x, 100 - y]); };
@@ -31,9 +32,11 @@ function tafelZeichnung(b, key, art, vorschau) {
   return `<svg class="tsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>${marker}</defs>${zonen}${pfeile}</svg>`;
 }
 function tafelFeld(T, b, key, art) {
-  const halb = !!art, F = tafelF(b), S = state.tafelSpot, an = S && S.b === key ? S.i : null, W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : null;
+  const halb = art === 'offensiv' || art === 'defensiv', F = tafelF(b), S = state.tafelSpot, an = S && S.b === key ? S.i : null, W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : null;
   const modus = wz === 'radier' ? 'radier' : wz ? 'zeichnen' : '';
-  return `<div class="tpitch ${halb ? 'halb' : 'voll'} ${modus}" data-tboard="${key}" data-tart="${art || ''}">${halb ? '<div class="t16"></div><div class="t5"></div><div class="tkreis"></div><div class="tpunkt"></div>' : '<div class="circle"></div><div class="box l"></div><div class="box r"></div>'}
+  const linien = halb ? '<div class="t16"></div><div class="t5"></div><div class="tkreis"></div><div class="tpunkt"></div>'
+    : art === 'hoch' ? '<div class="circle"></div><div class="bo"></div><div class="bu"></div><div class="b5o"></div><div class="b5u"></div>' : '<div class="circle"></div><div class="box l"></div><div class="box r"></div>';
+  return `<div class="tpitch ${halb ? 'halb' : art === 'hoch' ? 'hoch' : 'voll'} ${modus}" data-tboard="${key}" data-tart="${art || ''}">${linien}
     ${tafelZeichnung(b, key, art)}
     ${b.gegner && b.gegner.an ? gegnerF(b).map(([pos, x, y], i) => { const [l, o] = tMap(art, x, y); return `<button type="button" class="spot gspot" data-gspot="${key}|${i}" style="left:${l}%;top:${o}%" title="Gegner ${esc(pos)}"><span class="dot">${esc(pos)}</span></button>`; }).join('') : ''}
     ${F.map(([pos, x, y], i) => { const q = tafelPerson(b.xi[i]); const [l, o] = tMap(art, x, y);
@@ -49,12 +52,20 @@ function tafelWerkzeuge(b, key, klein) {
     ${(b.pfeile || []).length || (b.zonen || []).length ? `<button type="button" class="btn ghost small" data-tzleer="${key}">Zeichnungen löschen</button>` : ''}</span></div>`;
 }
 """ + s[a1:]
-rep("""        ${tafelFeld(T, T, 'main', null)}""", """        ${tafelWerkzeuge(T, 'main')}${tafelFeld(T, T, 'main', null)}""")
+rep("""        ${tafelFeld(T, T, 'main', null)}""", """        ${tafelWerkzeuge(T, 'main')}""")
+# Hochkant (Standard) oder quer; Feld und Spielerliste nebeneinander
+rep("""        ${bankBlock}${probeBlock}</div>`
+    : `<div class="grid" style="gap:10px"><p class="sub">Noch keine Tafel.""", """      </div>`
+    : `<div class="grid" style="gap:10px"><p class="sub">Noch keine Tafel.""")
+rep("""        <p class="sub" style="margin:0">Position antippen, dann einen Spieler unten wählen.""", """        <div class="tfeldzeile ${state.tafelQuer ? 'quer' : ''}">${tafelFeld(T, T, 'main', state.tafelQuer ? null : 'hoch')}<div class="tseite">${bankBlock}${probeBlock}</div></div>
+        <p class="sub" style="margin:0">Position antippen, dann einen Spieler wählen.""")
+rep("""<b>Großes Feld</b>${tafelSystemWahl(T, 'main')}</span>""", """<b>Großes Feld</b>${tafelSystemWahl(T, 'main')}<button type="button" class="btn ghost small" data-tquer="1" title="Ausrichtung des Feldes">${state.tafelQuer ? '↕ Hochkant' : '↔ Quer'}</button></span>""")
 rep("""      ${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}""", """      ${tafelWerkzeuge(h, h.id, true)}${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}""")
 rep("""Positionen lassen sich auf dem Feld verschieben. Das gilt genauso für die Standards rechts.""", """Positionen, Gegner und Ball lassen sich auf dem Feld verschieben. Zum Zeichnen ein Werkzeug wählen und auf dem Feld ziehen; „Spieler“ schaltet zurück. Das gilt genauso für die Standards rechts.""")
 
 # Klicks
-rep("  else if (d.komtab) {", """  else if (d.twz) { const [key, w] = d.twz.split('|'); state.tafelWerkzeug = w === 'hand' ? null : { b: key, w }; state.tafelSpot = null; render(); }
+rep("  else if (d.komtab) {", """  else if (d.tquer) { state.tafelQuer = !state.tafelQuer; render(); }
+  else if (d.twz) { const [key, w] = d.twz.split('|'); state.tafelWerkzeug = w === 'hand' ? null : { b: key, w }; state.tafelSpot = null; render(); }
   else if (d.tgegner) { const b = tafelBoard(d.tgegner); if (b) { b.gegner = b.gegner || { f: '4-4-2', pos: null }; b.gegner.an = !b.gegner.an; b.at = TODAY; render(); } }
   else if (d.tballan) { const b = tafelBoard(d.tballan); if (b) { b.ball = Array.isArray(b.ball) ? null : [50, 50]; b.at = TODAY; render(); } }
   else if (d.tzleer) { const b = tafelBoard(d.tzleer); if (b && confirm('Alle Pfeile und Zonen auf diesem Feld löschen?')) { b.pfeile = []; b.zonen = []; b.at = TODAY; render(); } }
@@ -110,5 +121,17 @@ rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-i
 .tballel { position: absolute; z-index: 2; width: 16px; height: 16px; transform: translate(-50%, -50%); border-radius: 50%; cursor: grab; touch-action: none;
   background: radial-gradient(circle at 35% 35%, #fff 0 45%, #ddd 46% 60%, #222 61% 100%); box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .tpitch.halb .tballel { width: 12px; height: 12px; }
+.twz select.f.klein { width: auto; } .twz .row { flex-wrap: wrap; }
+.tfeldzeile { display: grid; grid-template-columns: minmax(0, 460px) minmax(200px, 1fr); gap: 14px; align-items: start; }
+.tfeldzeile.quer { grid-template-columns: minmax(0, 1fr); } .tseite { display: grid; gap: 12px; align-content: start; }
+.tpitch.hoch { aspect-ratio: 68 / 105; }
+.tpitch.hoch::before { content: ""; position: absolute; inset: 3%; border: 2px solid rgba(255,255,255,.55); }
+.tpitch.hoch::after { content: ""; position: absolute; top: 50%; left: 3%; right: 3%; border-top: 2px solid rgba(255,255,255,.55); }
+.tpitch.hoch .circle { width: 26%; }
+.tpitch.hoch .bo, .tpitch.hoch .bu { position: absolute; left: 20.5%; right: 20.5%; height: 15%; border: 2px solid rgba(255,255,255,.55); }
+.tpitch.hoch .bo { top: 3%; border-top: 0; } .tpitch.hoch .bu { bottom: 3%; border-bottom: 0; }
+.tpitch.hoch .b5o, .tpitch.hoch .b5u { position: absolute; left: 36.5%; right: 36.5%; height: 5%; border: 2px solid rgba(255,255,255,.55); }
+.tpitch.hoch .b5o { top: 3%; border-top: 0; } .tpitch.hoch .b5u { bottom: 3%; border-bottom: 0; }
+@media (max-width: 900px) { .tfeldzeile { grid-template-columns: minmax(0, 1fr); } }
 </style>""")
 open(p, 'w').write(s)

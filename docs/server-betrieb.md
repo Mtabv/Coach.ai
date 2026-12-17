@@ -162,6 +162,7 @@ löschbar, unabhängig von den Tafeln. Ein neuer Standard übernimmt zunächst d
 gegnerische Mannschaft in Rot ein (eigenes System, gespiegelt, Positionen verschiebbar), „+ Ball“ einen verschiebbaren Ball.
 Werkzeuge: Spieler (setzen/verschieben), Lauf (durchgezogener Pfeil), Pass (gestrichelt), Dribbling (Wellenlinie), Zone
 (Rechteck aufziehen), Radierer (Pfeil oder Zone antippen). „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
+Das große Feld steht hochkant (gegnerisches Tor oben, Spielerliste daneben); „↔ Quer“ schaltet auf quer um.
 
 **Probespieler** (state.probespieler) lassen sich mit Name und Position hinzufügen und stehen nur in Taktiktafel und
 Standards zur Verfügung, nicht im Kader und nicht am Spieltag. Entfernen nimmt sie auch von allen Tafeln und Standards.
