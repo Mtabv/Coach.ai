@@ -271,7 +271,10 @@ function uebernehmen() {
   const nach = (hash: string) => { if (location.hash === '#' + hash) { const r = g<() => void>('render'); if (typeof r === 'function') r(); } else location.hash = hash; };
   if (einheit) {
     const fokus = g<() => string>('focusPr'), prs = ex.filter((x) => ids.includes(String(x.id))).map((x) => x.pr).filter(Boolean) as string[];
-    state.nu = { name, pr: prs[0] || (typeof fokus === 'function' ? fokus() : ''), ex: ids, date: '' };
+    let fp = ''; try { fp = typeof fokus === 'function' ? fokus() || '' : ''; } catch { /* kein Schwerpunkt */ }
+    // Immer mit gültigem Prinzip: ohne Prinzip stürzt die Trainingsansicht ab.
+    const pr = prs[0] || fp || (g<{ id: string }[]>('principles') ?? [])[0]?.id || 'ath';
+    state.nu = { name, pr, ex: ids, date: '' };
     state.nuPhase = 'alle';
     state.flash = `${ids.length} Übungen sind jetzt im Übungspool. Hier die Einheit prüfen, Prinzip und Training wählen und speichern.`;
     nach('einheit-neu');
