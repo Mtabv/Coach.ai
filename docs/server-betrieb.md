@@ -164,7 +164,9 @@ Gegner („G“), „+ Ball“ einen verschiebbaren Fußball. „Namen ausblende
 (je Tafel/Standard gespeichert), um eine Idee zu zeigen, ohne festzulegen, wer wo spielt.
 Werkzeuge: Spieler (setzen/verschieben), Pass (durchgezogener Pfeil), Lauf (gestrichelt), Dribbling (Wellenlinie), Zone
 (Rechteck aufziehen), Text (aufs Feld tippen; ziehen verschiebt, antippen ändert), Radierer (Pfeil, Zone, Text oder einzelnen
-Gegenspieler antippen). Unter jedem Feld ein Notizfeld. „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
+Gegenspieler antippen). Unter jedem Feld ein Notizfeld.
+Farben (z. B. für Szenario A/B): Farbfelder in der Werkzeugleiste (Standard, Weiß, Gelb, Rot, Blau, Lila, Orange, Schwarz)
+gelten für neue Pfeile, Zonen und Texte; „Färben“ gibt einem vorhandenen Pfeil, einer Zone oder einem Text die gewählte Farbe. „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
 Das große Feld steht hochkant (gegnerisches Tor oben, Spielerliste daneben); „↔ Quer“ schaltet auf quer um.
 
 **Abläufe (Animation)**, auf Tafeln und Standards: Schrittleiste „Ablauf 1 2 3 · + Schritt · Schritt löschen ·

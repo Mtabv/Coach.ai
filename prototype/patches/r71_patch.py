@@ -17,23 +17,28 @@ const tMass = art => art === 'hoch' ? [68, 105] : art ? [68, 52.5] : [105, 68];
 /** Gegner: gespiegelte Formation (spielt auf unser Tor) oder verschobene Positionen. */
 const gegnerF = b => { const g = b.gegner || {}; if (Array.isArray(g.pos) && g.pos.length) return g.pos;
   const sys = tafelSysteme(); return (sys[g.f] || sys['4-4-2'] || Object.values(sys)[0]).map(([q, x, y]) => [q, 100 - x, 100 - y]); };
+/** Farben für Pfeile, Zonen und Texte (z. B. Szenario A/B). Ohne Farbe: Pass/Lauf weiß, Dribbling und Zone gelb, Text weiß. */
+const TFARBEN = [['#ffffff', 'Weiß'], ['#ffd34d', 'Gelb'], ['#ff6b6b', 'Rot'], ['#4dabf7', 'Blau'], ['#cc5de8', 'Lila'], ['#ff922b', 'Orange'], ['#111111', 'Schwarz']];
+const tFarbeOk = c => TFARBEN.some(([h]) => h === c) ? c : null;
 function tafelZeichnung(b, key, art, vorschau) {
   const [W, H] = tMass(art), pt = (x, y) => { const [l, o] = tMap(art, x, y); return [+(l / 100 * W).toFixed(2), +(o / 100 * H).toFixed(2)]; };
   const farbe = { lauf: '#ffffff', pass: '#ffffff', dribbling: '#ffd34d' };
-  const marker = Object.entries(farbe).map(([a, c]) => `<marker id="tm-${key}-${a}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('');
+  const marker = TFARBEN.map(([c]) => `<marker id="tm-${key}-${c.slice(1)}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join('');
   const zonen = [...(b.zonen || []), ...(vorschau && vorschau.art === 'zone' ? [vorschau] : [])].map(z => { const [x1, y1] = pt(...z.a), [x2, y2] = pt(...z.e);
-    return `<rect data-tzeich="${key}|zone|${z.id || ''}" class="tzone" x="${Math.min(x1, x2)}" y="${Math.min(y1, y2)}" width="${Math.abs(x2 - x1)}" height="${Math.abs(y2 - y1)}" rx="1"/>`; }).join('');
+    const c = tFarbeOk(z.farbe) || '#ffd34d';
+    return `<rect data-tzeich="${key}|zone|${z.id || ''}" class="tzone" fill="${c}" stroke="${c}" x="${Math.min(x1, x2)}" y="${Math.min(y1, y2)}" width="${Math.abs(x2 - x1)}" height="${Math.abs(y2 - y1)}" rx="1"/>`; }).join('');
   const pfeile = [...(b.pfeile || []), ...(vorschau && vorschau.art !== 'zone' ? [vorschau] : [])].map(f => { const [x1, y1] = pt(...f.a), [x2, y2] = pt(...f.e), L = Math.hypot(x2 - x1, y2 - y1) || 1;
     let d = `M${x1},${y1} L${x2},${y2}`;
     if (f.art === 'dribbling') { const ux = (x2 - x1) / L, uy = (y2 - y1) / L, ende = Math.max(0, L - 2.5), n = Math.max(4, Math.round(ende / 0.8)), pts = [];
       for (let k = 0; k <= n; k++) { const t = k / n * ende, a = Math.sin(t / 1.6 * Math.PI) * 0.9; pts.push(`${(x1 + ux * t - uy * a).toFixed(2)},${(y1 + uy * t + ux * a).toFixed(2)}`); }
       pts.push(`${x2},${y2}`); d = 'M' + pts.join(' L'); }
-    return `<g data-tzeich="${key}|pfeil|${f.id || ''}"><path d="${d}" class="tpf ${f.art}" stroke="${farbe[f.art] || '#fff'}" marker-end="url(#tm-${key}-${f.art})"/><path d="${d}" class="thit"/></g>`; }).join('');
+    const c = tFarbeOk(f.farbe) || farbe[f.art] || '#ffffff';
+    return `<g data-tzeich="${key}|pfeil|${f.id || ''}"><path d="${d}" class="tpf ${f.art}" stroke="${c}" marker-end="url(#tm-${key}-${c.slice(1)})"/><path d="${d}" class="thit"/></g>`; }).join('');
   return `<svg class="tsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs>${marker}</defs>${zonen}${pfeile}</svg>`;
 }
 function tafelFeld(T, b, key, art) {
   const halb = art === 'offensiv' || art === 'defensiv', F = tafelF(b), S = state.tafelSpot, an = S && S.b === key ? S.i : null, W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : null;
-  const modus = wz === 'radier' ? 'radier' : wz ? 'zeichnen' : '';
+  const modus = wz === 'radier' || wz === 'faerben' ? 'radier' : wz ? 'zeichnen' : '';
   const linien = halb ? '<div class="t16"></div><div class="t5"></div><div class="tkreis"></div><div class="tpunkt"></div>'
     : art === 'hoch' ? '<div class="circle"></div><div class="bo"></div><div class="bu"></div><div class="b5o"></div><div class="b5u"></div>' : '<div class="circle"></div><div class="box l"></div><div class="box r"></div>';
   return `<div class="tpitch ${halb ? 'halb' : art === 'hoch' ? 'hoch' : 'voll'} ${modus}" data-tboard="${key}" data-tart="${art || ''}">${linien}
@@ -41,14 +46,15 @@ function tafelFeld(T, b, key, art) {
     ${b.gegner && b.gegner.an ? gegnerF(b).map(([pos, x, y], i) => { const [l, o] = tMap(art, x, y); return `<button type="button" class="spot gspot" data-gspot="${key}|${i}" style="left:${l}%;top:${o}%" title="Gegner ${esc(pos)}"><span class="dot">${esc(pos)}</span></button>`; }).join('') : ''}
     ${F.map(([pos, x, y], i) => { const q = b.anonym ? null : tafelPerson(b.xi[i]); const [l, o] = tMap(art, x, y);
       return `<button type="button" class="spot tspot ${an === i ? 'active' : ''} ${q || (b.anonym && b.xi[i]) ? '' : 'leer'}" data-tspot="${key}|${i}" style="left:${l}%;top:${o}%"><span class="dot ${q && q.probe ? 'probe' : ''}">${q ? (q.nr || pos) : pos}</span>${b.anonym ? '' : `<span class="nm">${q ? esc(nachname(q.name)) : pos}</span>`}</button>`; }).join('')}
-    ${(b.texte || []).map(x => { const [l, o] = tMap(art, ...x.p); return `<span class="ttext" data-ttext="${key}|${x.id}" style="left:${l}%;top:${o}%" title="Ziehen zum Verschieben, antippen zum Ändern">${esc(x.t)}</span>`; }).join('')}
+    ${(b.texte || []).map(x => { const [l, o] = tMap(art, ...x.p); const c = tFarbeOk(x.farbe); return `<span class="ttext ${c && c !== '#ffffff' ? 'farbig' : ''}" data-ttext="${key}|${x.id}" style="left:${l}%;top:${o}%;${c ? `--tf:${c};` : ''}" title="Ziehen zum Verschieben, antippen zum Ändern">${esc(x.t)}</span>`; }).join('')}
     ${Array.isArray(b.ball) ? (() => { const [l, o] = tMap(art, ...b.ball); return `<span class="tballel" data-tballpos="${key}" style="left:${l}%;top:${o}%" title="Ball – zum Verschieben ziehen"></span>`; })() : ''}</div>`;
 }
 const tafelNotiz = (b, key) => `<textarea class="f tnotiz" rows="2" data-tnotiz="${key}" aria-label="Notiz" placeholder="Notiz, z. B. Ablauf, Kommandos, worauf es ankommt …">${esc(b.notiz || '')}</textarea>`;
 function tafelWerkzeuge(b, key, klein) {
   const W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : 'hand', g = b.gegner || {}, eigen = Array.isArray(g.pos) && g.pos.length;
   const knopf = (w, l, t) => `<button type="button" class="${wz === w ? 'on' : ''}" data-twz="${key}|${w}" title="${t}" aria-pressed="${wz === w}">${l}</button>`;
-  return `<div class="twz ${klein ? 'klein' : ''}"><span class="seg">${knopf('hand', 'Spieler', 'Spieler setzen und verschieben')}${knopf('pass', '➝ Pass', 'Pass zeichnen: auf dem Feld ziehen')}${knopf('lauf', '⇢ Lauf', 'Laufweg zeichnen (gestrichelt)')}${knopf('dribbling', '〰 Dribbling', 'Dribbling zeichnen (Wellenlinie)')}${knopf('zone', '▭ Zone', 'Zone markieren: Rechteck aufziehen')}${knopf('text', 'T Text', 'Text aufs Feld setzen: auf das Feld tippen')}${knopf('radier', '⌫ Radierer', 'Radierer: Pfeil, Zone, Text oder Gegenspieler antippen')}</span>
+  return `<div class="twz ${klein ? 'klein' : ''}"><span class="seg">${knopf('hand', 'Spieler', 'Spieler setzen und verschieben')}${knopf('pass', '➝ Pass', 'Pass zeichnen: auf dem Feld ziehen')}${knopf('lauf', '⇢ Lauf', 'Laufweg zeichnen (gestrichelt)')}${knopf('dribbling', '〰 Dribbling', 'Dribbling zeichnen (Wellenlinie)')}${knopf('zone', '▭ Zone', 'Zone markieren: Rechteck aufziehen')}${knopf('text', 'T Text', 'Text aufs Feld setzen: auf das Feld tippen')}${knopf('faerben', '🎨 Färben', 'Färben: Pfeil, Zone oder Text antippen, bekommt die gewählte Farbe')}${knopf('radier', '⌫ Radierer', 'Radierer: Pfeil, Zone, Text oder Gegenspieler antippen')}</span>
+    <span class="tfarben" role="group" aria-label="Farbe für neue Pfeile, Zonen und Texte"><button type="button" class="tfa std ${!state.tafelFarbe ? 'on' : ''}" data-tfarbe="" title="Standardfarben"></button>${TFARBEN.map(([h, n]) => `<button type="button" class="tfa ${state.tafelFarbe === h ? 'on' : ''}" data-tfarbe="${h}" style="--tf:${h}" title="${n}" aria-label="${n}"></button>`).join('')}</span>
     <span class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tgegner="${key}" title="${g.an ? 'Alle Gegner ausblenden' : 'Gegnerische Mannschaft mit System einblenden'}">${g.an ? 'Gegner ausblenden' : '+ Gegner (Mannschaft)'}</button><button type="button" class="btn ghost small" data-tgegner1="${key}" title="Einen einzelnen Gegenspieler hinzufügen">+ Gegenspieler</button>${g.an ? `<select class="f klein" data-tgsel="${key}" aria-label="System des Gegners">${Object.keys(tafelSysteme()).map(k => `<option value="${esc(k)}" ${!eigen && (g.f || '4-4-2') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${eigen ? `<option selected>${esc(g.f || '4-4-2')} (angepasst)</option>` : ''}</select>` : ''}
     <button type="button" class="btn ghost small ${b.anonym ? 'on' : ''}" data-tanonym="${key}" title="Namen und Nummern ein- oder ausblenden, z. B. um eine Idee zu zeigen, ohne dass feststeht, wer wo spielt">${b.anonym ? '👁 Namen einblenden' : '🙈 Namen ausblenden'}</button>
     <button type="button" class="btn ghost small" data-tballan="${key}">${Array.isArray(b.ball) ? 'Ball weg' : '+ Ball'}</button>
@@ -76,6 +82,7 @@ rep("  else if (d.komtab) {", """  else if (d.tquer) { state.tafelQuer = !state.
     const n = g.pos.length; g.pos.push(['G', 60 + (n % 4) * 5, 30 + (n % 5) * 10]); b.at = TODAY;
     state.flash = 'Gegenspieler hinzugefügt (in der Mitte der gegnerischen Hälfte). Einfach dorthin ziehen, wo er stehen soll.'; render(); }
   else if (d.tanonym) { const b = tafelBoard(d.tanonym); if (b) { if (b.anonym) delete b.anonym; else b.anonym = true; b.at = TODAY; render(); } }
+  else if (d.tfarbe !== undefined) { state.tafelFarbe = tFarbeOk(d.tfarbe); render(); }
   else if (d.tballan) { const b = tafelBoard(d.tballan); if (b) { b.ball = Array.isArray(b.ball) ? null : [50, 50]; b.at = TODAY; render(); } }
   else if (d.tzleer) { const b = tafelBoard(d.tzleer); if (b && confirm('Alle Pfeile, Zonen und Texte auf diesem Feld löschen?')) { b.pfeile = []; b.zonen = []; b.texte = []; b.at = TODAY; render(); } }
   else if (d.komtab) {""")
@@ -91,6 +98,11 @@ const tPunkt = (pg, e) => { const r = pg.getBoundingClientRect(); return [Math.m
 document.addEventListener('pointerdown', e => {
   const pg = e.target.closest && e.target.closest('.tpitch'); if (!pg) return;
   const key = pg.dataset.tboard, art = pg.dataset.tart || null, W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : null;
+  if (wz === 'faerben') { const tx = e.target.closest('.ttext'), z = e.target.closest('[data-tzeich]'), b = tafelBoard(key); if (!b || (!tx && !z)) return; const c = state.tafelFarbe || null;
+    const setz = o => { if (!o) return; if (c) o.farbe = c; else delete o.farbe; };
+    if (tx) setz((b.texte || []).find(x => x.id === tx.dataset.ttext.split('|')[1]));
+    else { const [, typ, id] = z.dataset.tzeich.split('|'); setz((typ === 'zone' ? b.zonen || [] : b.pfeile || []).find(x => x.id === id)); }
+    b.at = TODAY; render(); return; }
   if (wz === 'radier') { const tx = e.target.closest('.ttext'), gs = e.target.closest('.gspot');
     if (tx || gs) { const b = tafelBoard(key); if (!b) return;
       if (tx) { const id = tx.dataset.ttext.split('|')[1]; b.texte = (b.texte || []).filter(x => x.id !== id); }
@@ -99,7 +111,7 @@ document.addEventListener('pointerdown', e => {
     const z = e.target.closest('[data-tzeich]'); if (!z) return; const [k, typ, id] = z.dataset.tzeich.split('|'), b = tafelBoard(k); if (!b) return;
     if (typ === 'zone') b.zonen = (b.zonen || []).filter(x => x.id !== id); else b.pfeile = (b.pfeile || []).filter(x => x.id !== id); b.at = TODAY; render(); return; }
   if (wz === 'text') { e.preventDefault(); const p0 = tUnmap(art, ...tPunkt(pg, e)).map(Math.round), t = prompt('Text auf dem Feld', '');
-    if (t && t.trim()) { const b = tafelBoard(key); if (b) { (b.texte = b.texte || []).push({ id: 'x' + Date.now().toString(36), t: t.trim().slice(0, 120), p: p0 }); b.at = TODAY; render(); } } return; }
+    if (t && t.trim()) { const b = tafelBoard(key); if (b) { (b.texte = b.texte || []).push({ id: 'x' + Date.now().toString(36), t: t.trim().slice(0, 120), p: p0, ...(state.tafelFarbe ? { farbe: state.tafelFarbe } : {}) }); b.at = TODAY; render(); } } return; }
   if (wz) { e.preventDefault(); const a = tUnmap(art, ...tPunkt(pg, e)); tZeichnen = { pg, key, art, w: wz, a, e: a }; return; }
   const el = e.target.closest('.tspot, .gspot, .tballel, .ttext'); if (!el) return;
   const typ = el.classList.contains('gspot') ? 'gegner' : el.classList.contains('tballel') ? 'ball' : el.classList.contains('ttext') ? 'text' : 'spot';
@@ -108,7 +120,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('pointermove', e => {
   if (tZeichnen) { e.preventDefault(); const Z = tZeichnen; Z.e = tUnmap(Z.art, ...tPunkt(Z.pg, e)); const b = tafelBoard(Z.key), alt = Z.pg.querySelector('.tsvg');
-    if (b && alt) alt.outerHTML = tafelZeichnung(b, Z.key, Z.art, { art: Z.w, a: Z.a, e: Z.e }); return; }
+    if (b && alt) alt.outerHTML = tafelZeichnung(b, Z.key, Z.art, { art: Z.w, a: Z.a, e: Z.e, farbe: state.tafelFarbe }); return; }
   if (!tDrag) return; if (!tDrag.moved && Math.hypot(e.clientX - tDrag.x0, e.clientY - tDrag.y0) < 6) return;
   tDrag.moved = true; e.preventDefault(); const [l, o] = tPunkt(tDrag.pg, e);
   tDrag.el.style.left = l + '%'; tDrag.el.style.top = o + '%'; tDrag.l = l; tDrag.o = o; });
@@ -116,7 +128,8 @@ document.addEventListener('pointerup', () => {
   if (tZeichnen) { const Z = tZeichnen; tZeichnen = null; const b = tafelBoard(Z.key); if (!b) return;
     if (Math.hypot(Z.e[0] - Z.a[0], Z.e[1] - Z.a[1]) < 3) { render(); return; }
     const id = 'z' + Date.now().toString(36), r = v => v.map(n => Math.round(n * 10) / 10);
-    if (Z.w === 'zone') (b.zonen = b.zonen || []).push({ id, a: r(Z.a), e: r(Z.e) }); else (b.pfeile = b.pfeile || []).push({ id, art: Z.w, a: r(Z.a), e: r(Z.e) });
+    const fa = state.tafelFarbe ? { farbe: state.tafelFarbe } : {};
+    if (Z.w === 'zone') (b.zonen = b.zonen || []).push({ id, a: r(Z.a), e: r(Z.e), ...fa }); else (b.pfeile = b.pfeile || []).push({ id, art: Z.w, a: r(Z.a), e: r(Z.e), ...fa });
     b.at = TODAY; render(); return; }
   if (!tDrag) return; const D = tDrag; tDrag = null;
   if (!D.moved) { if (D.typ === 'text') { const b = tafelBoard(D.key), x = b && (b.texte || []).find(q => q.id === D.i); if (!x) return;
@@ -134,7 +147,7 @@ rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-i
 .tsvg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: visible; }
 .tpf { fill: none; stroke-width: .6; stroke-linecap: round; stroke-linejoin: round; } .tpf.lauf { stroke-dasharray: 1.6 1.1; } .tpf.dribbling { stroke-width: .5; }
 .thit { fill: none; stroke: transparent; stroke-width: 3.5; }
-.tzone { fill: rgba(255, 211, 77, .22); stroke: #ffd34d; stroke-width: .35; stroke-dasharray: 1.2 .8; }
+.tzone { fill-opacity: .22; stroke-width: .35; stroke-dasharray: 1.2 .8; }
 .tpitch.zeichnen { cursor: crosshair; } .tpitch.zeichnen .spot, .tpitch.zeichnen .tballel, .tpitch.radier .spot, .tpitch.radier .tballel { pointer-events: none; }
 .tpitch.radier .tsvg { pointer-events: auto; } .tpitch.radier .thit { pointer-events: stroke; cursor: pointer; } .tpitch.radier .tzone { pointer-events: all; cursor: pointer; } .tpitch.radier .tpf { pointer-events: none; }
 .gspot .dot { background: #c92a2a; color: #fff; border-color: #fff; font-size: 11px; }
@@ -148,6 +161,12 @@ rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-i
 .tpitch.halb .ttext { font-size: 10px; } .tpitch.zeichnen .ttext { pointer-events: none; }
 .tpitch.radier .gspot { pointer-events: auto; cursor: pointer; } .tpitch.radier .ttext { cursor: pointer; }
 .tnotiz { font-size: 13px; }
+.ttext.farbig { border: 2px solid var(--tf); box-shadow: inset 4px 0 0 var(--tf), 0 1px 3px rgba(0,0,0,.35); }
+.tfarben { display: inline-flex; gap: 4px; align-items: center; }
+.tfa { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: var(--tf); cursor: pointer; padding: 0; }
+.tfa.std { background: conic-gradient(#fff 0 50%, #ffd34d 50% 100%); }
+.tfa.on { outline: 2px solid var(--accent); outline-offset: 2px; border-color: #fff; }
+.twz.klein .tfa { width: 18px; height: 18px; }
 .tbank { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; } .tbank > b, .tbank > .note, .tbank > .row { grid-column: 1 / -1; }
 .tseite .tbank { grid-template-columns: minmax(0, 1fr); }
 .tbank button { width: 100%; min-height: 36px; justify-content: flex-start; text-align: left; } .tbank button .note { margin-left: auto; }
