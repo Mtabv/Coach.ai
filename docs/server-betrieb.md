@@ -149,7 +149,7 @@ Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inak
 
 ## Taktik (eigener Hauptreiter zwischen Spieltag und Kader: Taktiktafel / Bibliothek)
 
-Hauptreiter „Taktik“ (`#taktik`, Reiter Taktiktafel und Bibliothek; `state.phTab`). Die Spielphilosophie zeigt nur noch
+Hauptreiter „Taktik“ (`#taktik`, Reiter Bibliothek (Einstieg) und Taktiktafel; `state.phTab`). Die Spielphilosophie zeigt nur noch
 bei jedem Prinzip die verknüpften Tafeln und „+ Taktiktafel“. Jede Tafel hat ein **Anlagedatum** (`b.angelegt`; ältere
 bekamen einmalig das Datum der letzten Änderung) und zeigt, **in welchen Spielen** sie verwendet wurde
 (`state.spielTaktik = {Spiel-id: [Tafel-ids]}`). Haken **„Für Spielvorbereitung auswählbar“** (`b.spielvorb`); Bibliotheksordner
