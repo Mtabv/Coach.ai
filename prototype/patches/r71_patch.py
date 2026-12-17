@@ -41,15 +41,17 @@ function tafelFeld(T, b, key, art) {
     ${b.gegner && b.gegner.an ? gegnerF(b).map(([pos, x, y], i) => { const [l, o] = tMap(art, x, y); return `<button type="button" class="spot gspot" data-gspot="${key}|${i}" style="left:${l}%;top:${o}%" title="Gegner ${esc(pos)}"><span class="dot">${esc(pos)}</span></button>`; }).join('') : ''}
     ${F.map(([pos, x, y], i) => { const q = tafelPerson(b.xi[i]); const [l, o] = tMap(art, x, y);
       return `<button type="button" class="spot tspot ${an === i ? 'active' : ''} ${q ? '' : 'leer'}" data-tspot="${key}|${i}" style="left:${l}%;top:${o}%"><span class="dot ${q && q.probe ? 'probe' : ''}">${q ? (q.nr || pos) : pos}</span><span class="nm">${q ? esc(nachname(q.name)) : pos}</span></button>`; }).join('')}
+    ${(b.texte || []).map(x => { const [l, o] = tMap(art, ...x.p); return `<span class="ttext" data-ttext="${key}|${x.id}" style="left:${l}%;top:${o}%" title="Ziehen zum Verschieben, antippen zum Ändern">${esc(x.t)}</span>`; }).join('')}
     ${Array.isArray(b.ball) ? (() => { const [l, o] = tMap(art, ...b.ball); return `<span class="tballel" data-tballpos="${key}" style="left:${l}%;top:${o}%" title="Ball – zum Verschieben ziehen"></span>`; })() : ''}</div>`;
 }
+const tafelNotiz = (b, key) => `<textarea class="f tnotiz" rows="2" data-tnotiz="${key}" aria-label="Notiz" placeholder="Notiz, z. B. Ablauf, Kommandos, worauf es ankommt …">${esc(b.notiz || '')}</textarea>`;
 function tafelWerkzeuge(b, key, klein) {
   const W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : 'hand', g = b.gegner || {}, eigen = Array.isArray(g.pos) && g.pos.length;
   const knopf = (w, l, t) => `<button type="button" class="${wz === w ? 'on' : ''}" data-twz="${key}|${w}" title="${t}" aria-pressed="${wz === w}">${l}</button>`;
-  return `<div class="twz ${klein ? 'klein' : ''}"><span class="seg">${knopf('hand', 'Spieler', 'Spieler setzen und verschieben')}${knopf('lauf', '➝ Lauf', 'Laufweg zeichnen: auf dem Feld ziehen')}${knopf('pass', '⇢ Pass', 'Pass zeichnen (gestrichelt)')}${knopf('dribbling', '〰 Dribbling', 'Dribbling zeichnen (Wellenlinie)')}${knopf('zone', '▭ Zone', 'Zone markieren: Rechteck aufziehen')}${knopf('radier', '⌫', 'Radierer: Pfeil oder Zone antippen')}</span>
-    <span class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tgegner="${key}">${g.an ? 'Gegner ausblenden' : '+ Gegner'}</button>${g.an ? `<select class="f klein" data-tgsel="${key}" aria-label="System des Gegners">${Object.keys(tafelSysteme()).map(k => `<option value="${esc(k)}" ${!eigen && (g.f || '4-4-2') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${eigen ? `<option selected>${esc(g.f || '4-4-2')} (verschoben)</option>` : ''}</select>` : ''}
+  return `<div class="twz ${klein ? 'klein' : ''}"><span class="seg">${knopf('hand', 'Spieler', 'Spieler setzen und verschieben')}${knopf('pass', '➝ Pass', 'Pass zeichnen: auf dem Feld ziehen')}${knopf('lauf', '⇢ Lauf', 'Laufweg zeichnen (gestrichelt)')}${knopf('dribbling', '〰 Dribbling', 'Dribbling zeichnen (Wellenlinie)')}${knopf('zone', '▭ Zone', 'Zone markieren: Rechteck aufziehen')}${knopf('text', 'T Text', 'Text aufs Feld setzen: auf das Feld tippen')}${knopf('radier', '⌫ Radierer', 'Radierer: Pfeil, Zone, Text oder Gegenspieler antippen')}</span>
+    <span class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tgegner="${key}">${g.an ? 'Gegner ausblenden' : '+ Gegner'}</button>${g.an ? `<select class="f klein" data-tgsel="${key}" aria-label="System des Gegners">${Object.keys(tafelSysteme()).map(k => `<option value="${esc(k)}" ${!eigen && (g.f || '4-4-2') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${eigen ? `<option selected>${esc(g.f || '4-4-2')} (angepasst)</option>` : ''}</select>` : ''}
     <button type="button" class="btn ghost small" data-tballan="${key}">${Array.isArray(b.ball) ? 'Ball weg' : '+ Ball'}</button>
-    ${(b.pfeile || []).length || (b.zonen || []).length ? `<button type="button" class="btn ghost small" data-tzleer="${key}">Zeichnungen löschen</button>` : ''}</span></div>`;
+    ${(b.pfeile || []).length || (b.zonen || []).length || (b.texte || []).length ? `<button type="button" class="btn ghost small" data-tzleer="${key}">Zeichnungen löschen</button>` : ''}</span></div>`;
 }
 """ + s[a1:]
 rep("""        ${tafelFeld(T, T, 'main', null)}""", """        ${tafelWerkzeuge(T, 'main')}""")
@@ -58,9 +60,10 @@ rep("""        ${bankBlock}${probeBlock}</div>`
     : `<div class="grid" style="gap:10px"><p class="sub">Noch keine Tafel.""", """      </div>`
     : `<div class="grid" style="gap:10px"><p class="sub">Noch keine Tafel.""")
 rep("""        <p class="sub" style="margin:0">Position antippen, dann einen Spieler unten wählen.""", """        <div class="tfeldzeile ${state.tafelQuer ? 'quer' : ''}">${tafelFeld(T, T, 'main', state.tafelQuer ? null : 'hoch')}<div class="tseite">${bankBlock}${probeBlock}</div></div>
+        ${tafelNotiz(T, 'main')}
         <p class="sub" style="margin:0">Position antippen, dann einen Spieler wählen.""")
 rep("""<b>Großes Feld</b>${tafelSystemWahl(T, 'main')}</span>""", """<b>Großes Feld</b>${tafelSystemWahl(T, 'main')}<button type="button" class="btn ghost small" data-tquer="1" title="Ausrichtung des Feldes">${state.tafelQuer ? '↕ Hochkant' : '↔ Quer'}</button></span>""")
-rep("""      ${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}""", """      ${tafelWerkzeuge(h, h.id, true)}${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}""")
+rep("""      ${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}""", """      ${tafelWerkzeuge(h, h.id, true)}${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}${tafelNotiz(h, h.id)}""")
 rep("""Positionen lassen sich auf dem Feld verschieben. Das gilt genauso für die Standards rechts.""", """Positionen, Gegner und Ball lassen sich auf dem Feld verschieben. Zum Zeichnen ein Werkzeug wählen und auf dem Feld ziehen; „Spieler“ schaltet zurück. Das gilt genauso für die Standards rechts.""")
 
 # Klicks
@@ -68,25 +71,33 @@ rep("  else if (d.komtab) {", """  else if (d.tquer) { state.tafelQuer = !state.
   else if (d.twz) { const [key, w] = d.twz.split('|'); state.tafelWerkzeug = w === 'hand' ? null : { b: key, w }; state.tafelSpot = null; render(); }
   else if (d.tgegner) { const b = tafelBoard(d.tgegner); if (b) { b.gegner = b.gegner || { f: '4-4-2', pos: null }; b.gegner.an = !b.gegner.an; b.at = TODAY; render(); } }
   else if (d.tballan) { const b = tafelBoard(d.tballan); if (b) { b.ball = Array.isArray(b.ball) ? null : [50, 50]; b.at = TODAY; render(); } }
-  else if (d.tzleer) { const b = tafelBoard(d.tzleer); if (b && confirm('Alle Pfeile und Zonen auf diesem Feld löschen?')) { b.pfeile = []; b.zonen = []; b.at = TODAY; render(); } }
+  else if (d.tzleer) { const b = tafelBoard(d.tzleer); if (b && confirm('Alle Pfeile, Zonen und Texte auf diesem Feld löschen?')) { b.pfeile = []; b.zonen = []; b.texte = []; b.at = TODAY; render(); } }
   else if (d.komtab) {""")
 
 # Ziehen, Zeichnen, Radieren (ersetzt das bisherige Verschieben)
 a0 = s.index("let tDrag = null;")
 a1 = s.index("setTimeout(() => { state.tafelDragged = false; }, 0); });", a0) + len("setTimeout(() => { state.tafelDragged = false; }, 0); });")
-s = s[:a0] + r"""document.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || !t.dataset.tgsel) return; const b = tafelBoard(t.dataset.tgsel); if (!b || !tafelSysteme()[t.value]) return;
+s = s[:a0] + r"""document.addEventListener('input', e => { const t = e.target; if (t && t.dataset && t.dataset.tnotiz) { const b = tafelBoard(t.dataset.tnotiz); if (b) { b.notiz = t.value.slice(0, 2000); b.at = TODAY; } } });
+document.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || !t.dataset.tgsel) return; const b = tafelBoard(t.dataset.tgsel); if (!b || !tafelSysteme()[t.value]) return;
   b.gegner = { ...(b.gegner || {}), an: true, f: t.value, pos: null }; b.at = TODAY; render(); });
 let tDrag = null, tZeichnen = null;
 const tPunkt = (pg, e) => { const r = pg.getBoundingClientRect(); return [Math.min(97, Math.max(3, (e.clientX - r.left) / r.width * 100)), Math.min(97, Math.max(3, (e.clientY - r.top) / r.height * 100))]; };
 document.addEventListener('pointerdown', e => {
   const pg = e.target.closest && e.target.closest('.tpitch'); if (!pg) return;
   const key = pg.dataset.tboard, art = pg.dataset.tart || null, W = state.tafelWerkzeug, wz = W && W.b === key ? W.w : null;
-  if (wz === 'radier') { const z = e.target.closest('[data-tzeich]'); if (!z) return; const [k, typ, id] = z.dataset.tzeich.split('|'), b = tafelBoard(k); if (!b) return;
+  if (wz === 'radier') { const tx = e.target.closest('.ttext'), gs = e.target.closest('.gspot');
+    if (tx || gs) { const b = tafelBoard(key); if (!b) return;
+      if (tx) { const id = tx.dataset.ttext.split('|')[1]; b.texte = (b.texte || []).filter(x => x.id !== id); }
+      else { const g = b.gegner; g.pos = gegnerF(b).map(r => [...r]); g.pos.splice(+gs.dataset.gspot.split('|')[1], 1); }
+      b.at = TODAY; render(); return; }
+    const z = e.target.closest('[data-tzeich]'); if (!z) return; const [k, typ, id] = z.dataset.tzeich.split('|'), b = tafelBoard(k); if (!b) return;
     if (typ === 'zone') b.zonen = (b.zonen || []).filter(x => x.id !== id); else b.pfeile = (b.pfeile || []).filter(x => x.id !== id); b.at = TODAY; render(); return; }
+  if (wz === 'text') { e.preventDefault(); const p0 = tUnmap(art, ...tPunkt(pg, e)).map(Math.round), t = prompt('Text auf dem Feld', '');
+    if (t && t.trim()) { const b = tafelBoard(key); if (b) { (b.texte = b.texte || []).push({ id: 'x' + Date.now().toString(36), t: t.trim().slice(0, 120), p: p0 }); b.at = TODAY; render(); } } return; }
   if (wz) { e.preventDefault(); const a = tUnmap(art, ...tPunkt(pg, e)); tZeichnen = { pg, key, art, w: wz, a, e: a }; return; }
-  const el = e.target.closest('.tspot, .gspot, .tballel'); if (!el) return;
-  const typ = el.classList.contains('gspot') ? 'gegner' : el.classList.contains('tballel') ? 'ball' : 'spot';
-  const i = typ === 'spot' ? +el.dataset.tspot.split('|')[1] : typ === 'gegner' ? +el.dataset.gspot.split('|')[1] : 0;
+  const el = e.target.closest('.tspot, .gspot, .tballel, .ttext'); if (!el) return;
+  const typ = el.classList.contains('gspot') ? 'gegner' : el.classList.contains('tballel') ? 'ball' : el.classList.contains('ttext') ? 'text' : 'spot';
+  const i = typ === 'spot' ? +el.dataset.tspot.split('|')[1] : typ === 'gegner' ? +el.dataset.gspot.split('|')[1] : typ === 'text' ? el.dataset.ttext.split('|')[1] : 0;
   tDrag = { key, art, typ, i, el, pg, x0: e.clientX, y0: e.clientY, moved: false };
 });
 document.addEventListener('pointermove', e => {
@@ -101,17 +112,21 @@ document.addEventListener('pointerup', () => {
     const id = 'z' + Date.now().toString(36), r = v => v.map(n => Math.round(n * 10) / 10);
     if (Z.w === 'zone') (b.zonen = b.zonen || []).push({ id, a: r(Z.a), e: r(Z.e) }); else (b.pfeile = b.pfeile || []).push({ id, art: Z.w, a: r(Z.a), e: r(Z.e) });
     b.at = TODAY; render(); return; }
-  if (!tDrag) return; const D = tDrag; tDrag = null; if (!D.moved) return;
+  if (!tDrag) return; const D = tDrag; tDrag = null;
+  if (!D.moved) { if (D.typ === 'text') { const b = tafelBoard(D.key), x = b && (b.texte || []).find(q => q.id === D.i); if (!x) return;
+      const t = prompt('Text ändern (leer lassen zum Löschen)', x.t); if (t === null) return;
+      if (t.trim()) x.t = t.trim().slice(0, 120); else b.texte = b.texte.filter(q => q !== x); b.at = TODAY; render(); } return; }
   const b = tafelBoard(D.key); if (!b) return; const [x, y] = tUnmap(D.art, D.l, D.o).map(Math.round);
   if (D.typ === 'spot') { if (!Array.isArray(b.pos) || !b.pos.length) b.pos = tafelF(b).map(r => [...r]); if (b.pos[D.i]) { b.pos[D.i][1] = x; b.pos[D.i][2] = y; } }
   else if (D.typ === 'gegner') { const g = b.gegner = b.gegner || { an: true, f: '4-4-2' }; if (!Array.isArray(g.pos) || !g.pos.length) g.pos = gegnerF(b).map(r => [...r]); if (g.pos[D.i]) { g.pos[D.i][1] = x; g.pos[D.i][2] = y; } }
+  else if (D.typ === 'text') { const t = (b.texte || []).find(q => q.id === D.i); if (t) t.p = [x, y]; }
   else b.ball = [x, y];
   b.at = TODAY; state.tafelDragged = true; render(); setTimeout(() => { state.tafelDragged = false; }, 0); });""" + s[a1:]
 
 rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; } .twz .seg button { font-size: 13px; padding: 4px 9px; }
 .twz.klein .seg button { font-size: 12px; padding: 3px 6px; } .twz.klein .btn.small { font-size: 12px; padding: 3px 7px; }
 .tsvg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: visible; }
-.tpf { fill: none; stroke-width: .6; stroke-linecap: round; stroke-linejoin: round; } .tpf.pass { stroke-dasharray: 1.6 1.1; } .tpf.dribbling { stroke-width: .5; }
+.tpf { fill: none; stroke-width: .6; stroke-linecap: round; stroke-linejoin: round; } .tpf.lauf { stroke-dasharray: 1.6 1.1; } .tpf.dribbling { stroke-width: .5; }
 .thit { fill: none; stroke: transparent; stroke-width: 3.5; }
 .tzone { fill: rgba(255, 211, 77, .22); stroke: #ffd34d; stroke-width: .35; stroke-dasharray: 1.2 .8; }
 .tpitch.zeichnen { cursor: crosshair; } .tpitch.zeichnen .spot, .tpitch.zeichnen .tballel, .tpitch.radier .spot, .tpitch.radier .tballel { pointer-events: none; }
@@ -121,6 +136,15 @@ rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-i
 .tballel { position: absolute; z-index: 2; width: 16px; height: 16px; transform: translate(-50%, -50%); border-radius: 50%; cursor: grab; touch-action: none;
   background: radial-gradient(circle at 35% 35%, #fff 0 45%, #ddd 46% 60%, #222 61% 100%); box-shadow: 0 1px 3px rgba(0,0,0,.5); }
 .tpitch.halb .tballel { width: 12px; height: 12px; }
+.ttext { position: absolute; z-index: 3; transform: translate(-50%, -50%); background: rgba(255,255,255,.92); color: #17221d; font-size: 12px; font-weight: 600; line-height: 1.25;
+  padding: 2px 6px; border-radius: 4px; max-width: 45%; white-space: pre-wrap; text-align: center; cursor: grab; touch-action: none; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.tpitch.halb .ttext { font-size: 10px; } .tpitch.zeichnen .ttext { pointer-events: none; }
+.tpitch.radier .gspot { pointer-events: auto; cursor: pointer; } .tpitch.radier .ttext { cursor: pointer; }
+.tnotiz { font-size: 13px; }
+.tbank { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; } .tbank > b, .tbank > .note, .tbank > .row { grid-column: 1 / -1; }
+.tseite .tbank { grid-template-columns: minmax(0, 1fr); }
+.tbank button { width: 100%; min-height: 36px; justify-content: flex-start; text-align: left; } .tbank button .note { margin-left: auto; }
+.tprobe .tpr { display: flex; gap: 4px; } .tprobe .tpr button:first-child { flex: 1; min-width: 0; } .tprobe .tpr .ib { width: auto; flex: none; }
 .twz select.f.klein { width: auto; } .twz .row { flex-wrap: wrap; }
 .tfeldzeile { display: grid; grid-template-columns: minmax(0, 460px) minmax(200px, 1fr); gap: 14px; align-items: start; }
 .tfeldzeile.quer { grid-template-columns: minmax(0, 1fr); } .tseite { display: grid; gap: 12px; align-content: start; }

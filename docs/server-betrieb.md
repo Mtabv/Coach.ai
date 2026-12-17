@@ -160,8 +160,9 @@ löschbar, unabhängig von den Tafeln. Ein neuer Standard übernimmt zunächst d
 
 **Gegner, Ball, Pfeile, Zonen** (auf Tafeln und Standards, je Feld eine Werkzeugleiste): „+ Gegner“ blendet eine
 gegnerische Mannschaft in Rot ein (eigenes System, gespiegelt, Positionen verschiebbar), „+ Ball“ einen verschiebbaren Ball.
-Werkzeuge: Spieler (setzen/verschieben), Lauf (durchgezogener Pfeil), Pass (gestrichelt), Dribbling (Wellenlinie), Zone
-(Rechteck aufziehen), Radierer (Pfeil oder Zone antippen). „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
+Werkzeuge: Spieler (setzen/verschieben), Pass (durchgezogener Pfeil), Lauf (gestrichelt), Dribbling (Wellenlinie), Zone
+(Rechteck aufziehen), Text (aufs Feld tippen; ziehen verschiebt, antippen ändert), Radierer (Pfeil, Zone, Text oder einzelnen
+Gegenspieler antippen). Unter jedem Feld ein Notizfeld. „Zeichnungen löschen“ entfernt alle Pfeile und Zonen des Feldes.
 Das große Feld steht hochkant (gegnerisches Tor oben, Spielerliste daneben); „↔ Quer“ schaltet auf quer um.
 
 **Probespieler** (state.probespieler) lassen sich mit Name und Position hinzufügen und stehen nur in Taktiktafel und
