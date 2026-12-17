@@ -147,7 +147,15 @@ Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „
 
 Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inaktiv`, Patch r66). Bis zum Vortag zählt der Spieler normal, ab dem Datum nicht mehr: Teilnahme, Zu- und Absagen, Verfügbarkeit, Spieltagskader, Dienste (auch automatisches Umlegen), Gesprächsimpulse, Nachrichten „an alle“ und Auswertungen von 11Plan KI. Im Kader bleibt er grau mit „inaktiv ab …“ sichtbar; „Wieder aktiv setzen“ hebt es auf.
 
-## Taktiktafel (Kader › Taktiktafel)
+## Taktiktafel (Spielphilosophie › Taktiktafel / Bibliothek)
+
+Die Taktiktafel liegt in der Spielphilosophie (Reiter „Philosophie & Prinzipien“, „Taktiktafel“, „Bibliothek“; `state.phTab`),
+nicht mehr im Kader. Jede Tafel und jeder Standard hat eine **Einordnung**: Spielphase (`b.phase`, nur Tafeln, eine der vier
+Spielphasen), Prinzipien (`b.prinzipien`, ids aus `principles`) und Tags (`b.tags`, frei, mit Vorschlägen wie Gesamtmannschaft,
+Innenverteidiger). Jedes Prinzip zeigt seine Tafeln und hat „+ Taktiktafel“ (übernimmt Prinzip und Phase; Prinzipien der Phase
+„Standards“ legen einen Standard an). Die **Bibliothek** hat Ordner: Alle (Gesamtpool), Spielphilosophie › 4 Spielphasen,
+Systeme › je System (nach `b.f`, automatisch), Standards › Offensiv/Defensiv; dazu Suche (Name, Tag, Prinzip, System, Notiz)
+und Tag-Filter (alle gewählten Tags müssen passen). „+ Neue Tafel hier“ legt im gewählten Ordner an (Phase bzw. System vorbelegt).
 
 Eigene Tafeln zum Ausprobieren von Systemen und Besetzungen, unabhängig von den Aufstellungen am Spieltag
 (gespeichert in state.tafeln). Position antippen und Spieler wählen, zwei Positionen nacheinander antippen tauscht,
