@@ -150,11 +150,16 @@ Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inak
 ## Taktiktafel (Kader › Taktiktafel)
 
 Eigene Tafeln zum Ausprobieren von Systemen und Besetzungen, unabhängig von den Aufstellungen am Spieltag
-(gespeichert in state.tafeln). Je Tafel ein großes Feld und beliebig viele Halbfelder (halber Platz, gegnerisches Tor oben,
-aufklappbar daneben), jedes mit eigenem System und eigener Besetzung. Position antippen und Spieler wählen, zwei Positionen
-nacheinander antippen tauscht, Positionen lassen sich verschieben. Tafeln lassen sich anlegen, umbenennen, kopieren und löschen;
-gespeichert wird automatisch. Zur Auswahl stehen 4-2-3-1, 4-4-2, 4-3-3, 4-1-4-1, 4-4-2 Raute, 3-5-2, 3-4-3, 5-3-2 und eigene,
-am Spieltag gespeicherte Systeme.
+(gespeichert in state.tafeln). Position antippen und Spieler wählen, zwei Positionen nacheinander antippen tauscht,
+Positionen lassen sich verschieben. Tafeln lassen sich anlegen, umbenennen, kopieren und löschen; gespeichert wird automatisch.
+Zur Auswahl stehen 4-2-3-1, 4-4-2, 4-3-3, 4-1-4-1, 4-4-2 Raute, 3-5-2, 3-4-3, 5-3-2 und eigene, am Spieltag gespeicherte Systeme.
+
+Rechts daneben (aufklappbar) die **Standards**: einzeln gespeicherte Halbfelder (state.standards), getrennt nach offensiv
+(gegnerisches Tor oben) und defensiv (eigenes Tor oben), jedes mit Name, System und eigener Besetzung, kopierbar und
+löschbar, unabhängig von den Tafeln. Ein neuer Standard übernimmt zunächst die Besetzung der gerade offenen Tafel.
+
+**Probespieler** (state.probespieler) lassen sich mit Name und Position hinzufügen und stehen nur in Taktiktafel und
+Standards zur Verfügung, nicht im Kader und nicht am Spieltag. Entfernen nimmt sie auch von allen Tafeln und Standards.
 
 ## Rückennummer und Kapitäne
 
