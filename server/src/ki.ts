@@ -24,6 +24,8 @@ export interface KiAnfrage {
   felder: KiFeld[];
   /** Zusätzlicher Rahmen, z. B. Spielernamen für die Schreibweise. */
   kontext?: string;
+  /** Statt Text: ein PDF (base64), z. B. eine Übung von einer Trainingsplattform. */
+  pdf?: string;
 }
 
 export class KiFehler extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -39,9 +41,27 @@ Regeln:
 - Jeder Satz gehört in höchstens ein Feld. Wenn unklar ist, wohin etwas gehört, nimm das naheliegendste Feld.
 - Antworte auf Deutsch.`;
 
+const SYSTEM_PDF = `Du bist Assistent im Trainerteam einer Amateur-Fußballmannschaft (Herren, Gruppenliga). Der Trainer hat das PDF einer Trainingsübung hochgeladen, meist aus einer Trainingsplattform (z. B. mit Überschriften wie „Organisation“, „Ablauf“, „Coaching“, „Variationen“ und Angaben wie Spielerzahl, Feldgröße, Torhüter). Deine Aufgabe: den Inhalt auf die Felder einer Eingabemaske übertragen.
+
+Regeln:
+- Übernimm den Text des PDFs möglichst wörtlich. Erfinde nichts dazu.
+- „Organisation“ gehört zum Aufbau, „Ablauf“/„Durchführung“ zum Ablauf, „Coaching“/„Tipps“ zu den Coaching-Schwerpunkten, „Variationen“/„Varianten“ zu den Variationen, „Ziel“/„Lernziel“ zum Ziel.
+- Spieler: Anzahl aus dem PDF (Feldspieler und Torhüter, z. B. „14 + 2 Torhüter“). Feld: Feldgröße, wenn genannt (z. B. „50 × 40 m“), sonst die Angabe wie „halbes Feld“.
+- Aufzählungen als Zeilen mit „- “.
+- Was im PDF nicht steht, bleibt leer (""). Ein Ziel nur, wenn es im PDF steht oder sich eindeutig aus Überschrift und Ablauf ergibt (ein knapper Satz).
+- Bei Auswahlfeldern nimm genau einen der erlaubten Werte, wenn er klar passt, sonst "".
+- Ignoriere Werbung, QR-Codes, Seitenzahlen und Altersklassen-Angaben der Plattform.
+- Antworte auf Deutsch.`;
+
 function pruefen(a: KiAnfrage) {
-  if (typeof a.text !== 'string' || !a.text.trim()) throw new KiFehler(400, 'Kein Text.');
-  if (a.text.length > 12000) throw new KiFehler(413, 'Der Text ist zu lang.');
+  if (a.pdf !== undefined) {
+    if (typeof a.pdf !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(a.pdf.slice(0, 200))) throw new KiFehler(400, 'Ungültiges PDF.');
+    if (a.pdf.length > 24 * 1024 * 1024) throw new KiFehler(413, 'Das PDF ist zu groß (höchstens 18 MB).');
+    if (!Buffer.from(a.pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')) throw new KiFehler(400, 'Das ist kein PDF.');
+  } else {
+    if (typeof a.text !== 'string' || !a.text.trim()) throw new KiFehler(400, 'Kein Text.');
+    if (a.text.length > 12000) throw new KiFehler(413, 'Der Text ist zu lang.');
+  }
   if (!Array.isArray(a.felder) || !a.felder.length || a.felder.length > 40) throw new KiFehler(400, 'Felder fehlen.');
   for (const f of a.felder) {
     if (!f || typeof f.key !== 'string' || !/^[a-z][a-z0-9_]{0,30}$/.test(f.key)) throw new KiFehler(400, 'Ungültiges Feld.');
@@ -76,8 +96,10 @@ export function kiDienst(apiKey: string, baseURL?: string) {
       r = await client.messages.create({
         model: KI_MODELL,
         max_tokens: 4000,
-        system: SYSTEM,
-        messages: [{ role: 'user', content: auftrag(a) }],
+        system: a.pdf ? SYSTEM_PDF : SYSTEM,
+        messages: [{ role: 'user', content: a.pdf
+          ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.pdf } }, { type: 'text', text: auftrag({ ...a, text: '(siehe PDF)' }).replace('Gesprochener Text des Trainers:', 'Inhalt: das beigefügte PDF') }]
+          : auftrag(a) }],
         // Einfache Zuordnung: wenig Nachdenken genügt und hält die Kosten bei rund einem Cent.
         output_config: { effort: 'low', format: { type: 'json_schema', schema: schemaFuer(a.felder) } },
       });

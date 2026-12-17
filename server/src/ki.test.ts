@@ -44,6 +44,18 @@ describe('KI-Verteilung', () => {
     expect(f).toEqual({ name: 'Doppelter Sechzehner', art: '', aufbau: 'Zwei Strafräume', ziel: '' });
   });
 
+  it('schickt ein PDF als Dokument mit und prüft es vorher', async () => {
+    antwort = { status: 200, body: msg(JSON.stringify({ name: '3 gegen 2', art: 'Spielform', aufbau: 'Feld 40 x 30 m', ziel: '' })) };
+    const pdf = Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64');
+    const f = await kiDienst('sk', url)({ maske: 'Übung erfassen', text: '', pdf, felder: FELDER });
+    const inhalt = letzte.body.messages[0].content;
+    expect(inhalt[0]).toEqual({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } });
+    expect(inhalt[1].type).toBe('text');
+    expect(letzte.body.system).toMatch(/PDF/);
+    expect(f.name).toBe('3 gegen 2');
+    await expect(kiDienst('sk', url)({ maske: 'x', text: '', pdf: Buffer.from('kein pdf').toString('base64'), felder: FELDER })).rejects.toThrow();
+  });
+
   it('meldet verständliche Fehler', async () => {
     antwort = { status: 401, body: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } };
     await expect(kiDienst('falsch', url)({ maske: 'x', text: 'a', felder: FELDER })).rejects.toThrow(/Schlüssel/);

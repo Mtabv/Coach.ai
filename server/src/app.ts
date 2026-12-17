@@ -13,6 +13,7 @@ import { KiFehler, KI_MODELL, type KiAnfrage } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
 import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
 import { kalenderIcs } from './kalender.js';
+import { pdfBild } from './pdfBild.js';
 import { aenderungenErmitteln, beschreiben, gleich, lesen, setzen, type Schritt } from './protokoll.js';
 import { randomBytes } from 'node:crypto';
 
@@ -527,6 +528,25 @@ export function createHandler(db: Db, cfg: Config) {
       try {
         const felder = await cfg.ki({ maske: String(b.maske ?? '').slice(0, 60), text: b.text as string, felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined });
         return send(res, 200, { felder });
+      } catch (e) {
+        if (e instanceof KiFehler) throw new HttpError(e.status, e.message);
+        throw e;
+      }
+    }
+    if (path === '/api/ki/pdf-uebung' && m === 'POST') {
+      // Übung aus einem PDF: Text und Felder liest die KI, die Skizze holt der Server direkt aus dem PDF.
+      const u = requireStab(req);
+      if (!cfg.ki) throw new HttpError(503, 'KI noch nicht eingerichtet: ANTHROPIC_API_KEY fehlt in deploy/.env.');
+      const stunde = Date.now() - 3600e3, l = (kiNutzung.get(u.id) ?? []).filter((t) => t > stunde);
+      if (l.length >= 60) throw new HttpError(429, 'Stundengrenze für die KI erreicht. Bitte später erneut.');
+      kiNutzung.set(u.id, [...l, Date.now()]);
+      const b = await readJson(req);
+      const pdf = typeof b.pdf === 'string' ? b.pdf : '';
+      try {
+        const felder = await cfg.ki({ maske: 'Übung erfassen', text: '', pdf, felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined });
+        let bild: string | null = null;
+        try { bild = pdfBild(Buffer.from(pdf, 'base64')); } catch (e) { console.error('PDF-Bild', e); }
+        return send(res, 200, { felder, bild });
       } catch (e) {
         if (e instanceof KiFehler) throw new HttpError(e.status, e.message);
         throw e;

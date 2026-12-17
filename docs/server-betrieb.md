@@ -119,6 +119,15 @@ In „Übung erfassen“ (Übungspool und eigene Seite) steht „Ganze Übung di
 - Fällt die KI aus (Guthaben leer, Limit erreicht, Schlüssel falsch), steht der erkannte Text im Feld „Ablauf“ und eine verständliche Meldung erscheint.
 - Datenschutz und Kosten: `docs/datenschutz/avv-anthropic.md`, `docs/kosten.md`.
 
+### Übung aus PDF übernehmen
+
+Daneben steht „📄 Aus PDF übernehmen“ (geht auch ohne Mikrofon). Ein PDF einer Übung (z. B. von einer Trainingsplattform) hochladen:
+
+- **Ein PDF:** Die KI liest den Text und füllt die Felder vor (Organisation → Aufbau, Ablauf, Coaching, Variationen, Spieler, Feld). Die Skizze holt der Server direkt aus dem PDF (größtes Bild; kleine Bilder wie QR-Codes und Logos werden übergangen). Prüfen, Namen anpassen, „Übung speichern“.
+- **Mehrere PDFs auf einmal:** Sie landen direkt als Übungen im Übungspool (mit Skizze), danach dort prüfen.
+- Server: `POST /api/ki/pdf-uebung` (nur Trainer, zählt zum Stundenlimit der KI), Bild-Auslesen in `server/src/pdfBild.ts` (JPEG direkt, sonst als PNG verpackt). PDF höchstens 18 MB.
+- Das PDF selbst wird nicht gespeichert, nur die übernommenen Texte und die verkleinerte Skizze. Bei fremden Inhalten gelten deren Nutzungsbedingungen (nur für die eigene Mannschaft verwenden).
+
 ### 11Plan KI (Auswerten, Ändern, Nachrichten)
 
 Eigener Bereich „11Plan KI“ in der Navigation, nur für Trainer-Konten, die freigeschaltet sind. Freischalten: Einstellungen › Mannschaft › Team & Zugänge, Haken „11Plan KI“ beim jeweiligen Trainer (Standard: aus; wird ein Konto Betreuer, ist der Haken automatisch weg).
