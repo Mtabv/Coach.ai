@@ -139,6 +139,7 @@ export type SlideKey =
   | 'gegnerAuffaelligkeiten'
   | 'soSpieltGegner'
   | 'soSpielenWir'
+  | 'taktik'
   | 'unsereForm'
   | 'kader'
   | 'auftrag';
@@ -489,8 +490,20 @@ export interface Preparation {
   layoutWish: string;
   /** Aufbau genau dieses Dossiers; ohne Angabe gelten die Standards aus dem Mannschaftsprofil. */
   dossierOptions?: DossierOptions;
+  /** In der Spielvorbereitung der Teamzentrale gewählte Taktiktafeln und Standards (Bilder je Schritt). */
+  taktik?: TaktikTafel[];
   updatedAt: Timestamp;
   extensions?: Record<string, unknown>;
+}
+
+/** Eine Taktiktafel oder ein Standard aus der Teamzentrale, als Bilder (PNG) je Variante und Schritt. */
+export interface TaktikTafel {
+  name: string;
+  art: 'tafel' | 'offensiv' | 'defensiv';
+  system: string;
+  phase: string;
+  tags: string[];
+  varianten: { name: string; schritte: string[] }[];
 }
 
 export interface DossierOptions {

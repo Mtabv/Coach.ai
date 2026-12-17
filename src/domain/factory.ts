@@ -18,6 +18,7 @@ export const ALL_SLIDES: SlideKey[] = [
   'gegnerAuffaelligkeiten',
   'soSpieltGegner',
   'soSpielenWir',
+  'taktik',
   'unsereForm',
   'kader',
   'auftrag',

@@ -173,6 +173,17 @@ export interface MissionSlide extends SlideBase<'auftrag'> {
   mantrasWaived: boolean;
 }
 
+export interface TaktikSlide extends SlideBase<'taktik'> {
+  /** Name der Variante (leer, wenn es nur einen Ablauf gibt). */
+  variante: string;
+  /** Halbfeld (Standard) statt ganzem Feld hochkant. */
+  halb: boolean;
+  info: string;
+  tags: string[];
+  /** Bilder je Schritt (PNG als data-URL). */
+  bilder: { label: string; src: string }[];
+}
+
 export type Slide =
   | TitleSlide
   | ContentsSlide
@@ -184,7 +195,8 @@ export type Slide =
   | ObservationSlide
   | FormSlide<'unsereForm'>
   | SquadSlide
-  | MissionSlide;
+  | MissionSlide
+  | TaktikSlide;
 
 export interface DossierContent {
   meta: {

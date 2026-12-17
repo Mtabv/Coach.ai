@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createMatch, createPreparation, createTeam } from '../../domain/factory';
 import { missionComplete, mottoComplete } from '../../domain/questionnaire';
+import { buildDossier } from '../../dossier/build';
 import { botschaftenTeilen, kleidungLesen, uebernehmen } from './vorbereitung';
 
 describe('Übernahme aus der Spielvorbereitung der Teamzentrale', () => {
@@ -41,5 +42,23 @@ describe('Übernahme aus der Spielvorbereitung der Teamzentrale', () => {
     expect(prep.squad?.players.map((p) => p.name)).toEqual(['Max Muster', 'Gast Spieler']);
     expect(prep.squad?.players[0].isGoalkeeper).toBe(true);
     expect(prep.squadReviewed).toBe(true);
+  });
+
+  it('übernimmt gewählte Taktiktafeln und macht je Variante eine Folie „Taktik“', () => {
+    const prep = createPreparation(team, match);
+    const leer = { antworten: {}, botschaften: '', leitmotiv: '', merksaetze: '', kleidung: '', kader: [], fahrzeit: 0 };
+    expect(buildDossier(team, match, prep).slides.some((x) => x.key === 'taktik')).toBe(false);
+    uebernehmen(prep, team, false, { ...leer, taktik: [
+      { name: 'Pressing 3-4-3', art: 'tafel', system: '3-4-3', phase: 'Gegen den Ball', tags: ['Gesamtmannschaft'], varianten: [{ name: 'Ball rechts', schritte: ['data:image/png;base64,A', 'data:image/png;base64,B'] }, { name: 'Ball links', schritte: ['data:image/png;base64,C'] }] },
+      { name: 'Ecke kurz', art: 'offensiv', system: '4-4-2', phase: '', tags: [], varianten: [{ name: '', schritte: ['data:image/png;base64,D'] }] },
+    ] }, '2026-11-15T20:00:00Z');
+    const t = buildDossier(team, match, prep).slides.filter((x) => x.key === 'taktik');
+    expect(t.map((x) => [x.title, x.kicker])).toEqual([
+      ['Taktik · Pressing 3-4-3', 'Variante A – Ball rechts'], ['Taktik · Pressing 3-4-3', 'Variante B – Ball links'], ['Taktik · Ecke kurz', 'Standard offensiv']]);
+    const erste = t[0] as Extract<typeof t[number], { key: 'taktik' }>;
+    expect(erste.bilder.map((b) => b.label)).toEqual(['Schritt 1', 'Schritt 2']);
+    // Auswahl in der Teamzentrale aufgehoben: Folie entfällt
+    uebernehmen(prep, team, false, { ...leer, taktik: [] }, '2026-11-16T20:00:00Z');
+    expect(buildDossier(team, match, prep).slides.some((x) => x.key === 'taktik')).toBe(false);
   });
 });

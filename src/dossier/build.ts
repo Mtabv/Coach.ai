@@ -26,6 +26,7 @@ const SLIDE_TITLES = {
   gegnerAuffaelligkeiten: 'Der Gegner · Auffälligkeiten',
   soSpieltGegner: 'So spielt der Gegner',
   soSpielenWir: 'So spielen wir',
+  taktik: 'Taktik',
   unsereForm: '· Unsere Form',
   kader: 'Unser Kader',
   auftrag: 'Unser Auftrag',
@@ -204,6 +205,7 @@ export function buildDossier(team: TeamProfile, match: Match, prep: Preparation)
     ['gegnerAuffaelligkeiten', SLIDE_TITLES.gegnerAuffaelligkeiten, 'Kennzahlen und belegte Besonderheiten'],
     ['soSpieltGegner', SLIDE_TITLES.soSpieltGegner, 'Beobachtungen des Trainerteams'],
     ['soSpielenWir', SLIDE_TITLES.soSpielenWir, 'Unser Plan nach Spielphasen'],
+    ['taktik', SLIDE_TITLES.taktik, (prep.taktik ?? []).map((t) => t.name).join(', ') || 'Taktiktafeln und Standards'],
     ['unsereForm', ownFormTitle, 'Unsere letzten fünf Ligaspiele und Bilanzen'],
     ['kader', SLIDE_TITLES.kader, 'Spieltagskader'],
     ['auftrag', SLIDE_TITLES.auftrag, 'Drei Botschaften und unser Leitmotiv'],
@@ -510,6 +512,27 @@ export function buildDossier(team: TeamProfile, match: Match, prep: Preparation)
     sources: ['Trainerteam'],
     footnote: '',
   });
+
+  // Taktik – je Tafel und Variante eine Folie, Schritte nebeneinander (aus der Spielvorbereitung der Teamzentrale)
+  for (const t of prep.taktik ?? []) {
+    const vs = t.varianten.filter((v) => v.schritte.length);
+    vs.forEach((v, vi) => {
+      const art = t.art === 'tafel' ? 'Taktiktafel' : `Standard ${t.art}`;
+      slides.push({
+        key: 'taktik',
+        number: 0,
+        title: `${SLIDE_TITLES.taktik} · ${t.name}`,
+        kicker: vs.length > 1 ? `Variante ${String.fromCharCode(65 + vi)}${v.name ? ` – ${v.name}` : ''}` : art,
+        variante: vs.length > 1 ? v.name : '',
+        halb: t.art !== 'tafel',
+        info: [art, t.system, t.phase].filter(Boolean).join(' · '),
+        tags: t.tags ?? [],
+        bilder: v.schritte.slice(0, 6).map((src, i, a) => ({ label: a.length > 1 ? `Schritt ${i + 1}` : '', src })),
+        sources: ['Taktiktafel des Trainerteams'],
+        footnote: v.schritte.length > 1 ? 'Der Ablauf als Animation: in der Spieler-App unter „Taktik“, wenn die Tafel freigegeben ist.' : '',
+      });
+    });
+  }
 
   // 9 Unsere Form
   slides.push(formSlide('unsereForm', 9, ownFormTitle, ownName, 'ergebnisseEigene', match.isHome ? 'home' : 'away'));

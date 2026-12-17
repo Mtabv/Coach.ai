@@ -1835,6 +1835,11 @@ select:focus-visible {
   grid-template-columns: repeat(3, 1fr);
   gap: 18px;
 }
+.s-taktik { display: grid; grid-template-rows: 1fr auto; gap: 8px; height: 100%; min-height: 0; }
+.s-taktik-bilder { display: flex; gap: 14px; justify-content: center; align-items: stretch; min-height: 0; }
+.s-taktik figure { margin: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 4px; min-height: 0; justify-items: center; flex: 0 1 auto; }
+.s-taktik img { max-height: 470px; max-width: 100%; object-fit: contain; border-radius: 6px; min-height: 0; }
+.s-taktik figcaption { font-size: 14px; font-weight: 700; color: #1f6f4a; }
 .s-mission {
   background: #fff;
   border: 1px solid var(--line);

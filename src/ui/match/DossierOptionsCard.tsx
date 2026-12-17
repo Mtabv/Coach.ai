@@ -14,6 +14,7 @@ export const SLIDE_NAMES: Record<SlideKey, string> = {
   gegnerAuffaelligkeiten: 'Der Gegner · Auffälligkeiten',
   soSpieltGegner: 'So spielt der Gegner',
   soSpielenWir: 'So spielen wir',
+  taktik: 'Taktik',
   unsereForm: 'Unsere Form',
   kader: 'Unser Kader',
   auftrag: 'Unser Auftrag',

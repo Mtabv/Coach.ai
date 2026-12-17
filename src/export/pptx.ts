@@ -404,6 +404,18 @@ function addSlide(p: PptxGenJS, slide: Slide, content: DossierContent) {
       });
       break;
     }
+    case 'taktik': {
+      const n = Math.max(1, slide.bilder.length), a = slide.halb ? 68 / 52.5 : 68 / 105, gap = 0.3;
+      const bw = (W - 1 - gap * (n - 1)) / n, bh = 4.55;
+      const iw = Math.min(bw, bh * a), ih = iw / a, x0 = 0.5 + (W - 1 - (iw * n + gap * (n - 1))) / 2;
+      slide.bilder.forEach((b, i) => {
+        const x = x0 + i * (iw + gap);
+        s.addImage({ data: b.src, x, y: 1.45 + (bh - ih) / 2, w: iw, h: ih, altText: b.label || slide.title });
+        if (b.label) s.addText(`${i > 0 ? '→ ' : ''}${b.label}`, { x, y: 1.45 + bh + 0.02, w: iw, h: 0.3, fontFace: FONT, fontSize: 12, bold: true, color: C.green, align: 'center' });
+      });
+      s.addText(`${slide.info}${slide.tags.length ? ` · ${slide.tags.join(', ')}` : ''}`, { x: 0.5, y: 6.4, w: W - 1, h: 0.3, fontFace: FONT, fontSize: 10, color: C.muted });
+      break;
+    }
     case 'kader': {
       const cardH = 0.72;
       const sq = (c: SquadCard, x: number, y: number, w: number, dark = false) => {

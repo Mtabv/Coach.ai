@@ -147,10 +147,17 @@ Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „
 
 Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inaktiv`, Patch r66). Bis zum Vortag zählt der Spieler normal, ab dem Datum nicht mehr: Teilnahme, Zu- und Absagen, Verfügbarkeit, Spieltagskader, Dienste (auch automatisches Umlegen), Gesprächsimpulse, Nachrichten „an alle“ und Auswertungen von 11Plan KI. Im Kader bleibt er grau mit „inaktiv ab …“ sichtbar; „Wieder aktiv setzen“ hebt es auf.
 
-## Taktiktafel (Spielphilosophie › Taktiktafel / Bibliothek)
+## Taktik (eigener Hauptreiter zwischen Spieltag und Kader: Taktiktafel / Bibliothek)
 
-Die Taktiktafel liegt in der Spielphilosophie (Reiter „Philosophie & Prinzipien“, „Taktiktafel“, „Bibliothek“; `state.phTab`),
-nicht mehr im Kader. Jede Tafel und jeder Standard hat eine **Einordnung**: Spielphase (`b.phase`, nur Tafeln, eine der vier
+Hauptreiter „Taktik“ (`#taktik`, Reiter Taktiktafel und Bibliothek; `state.phTab`). Die Spielphilosophie zeigt nur noch
+bei jedem Prinzip die verknüpften Tafeln und „+ Taktiktafel“. Jede Tafel hat ein **Anlagedatum** (`b.angelegt`; ältere
+bekamen einmalig das Datum der letzten Änderung) und zeigt, **in welchen Spielen** sie verwendet wurde
+(`state.spielTaktik = {Spiel-id: [Tafel-ids]}`). Haken **„Für Spielvorbereitung auswählbar“** (`b.spielvorb`); Bibliotheksordner
+„Für Spielvorbereitung“. In der **Spielvorbereitung** gibt es den Abschnitt „Taktik und Standards“: Schlagwort (z. B. 343,
+Ecke, Pressing; Bindestriche egal) filtert die auswählbaren Tafeln, Antippen wählt sie für das Spiel. Die gewählten gehen
+über `window.__11planVorbereitung(gid).taktik` als PNG-Bilder je Variante und Schritt (gezeichnet mit `tafelPng`, Canvas) an das
+Dossier (`prep.taktik`): je Tafel und Variante eine Folie „Taktik · Name“ mit den Schritten nebeneinander (höchstens 6), in
+Vorschau, PDF und PowerPoint. Animiert geht es im PDF nicht; der Ablauf läuft animiert in der Spieler-App (Reiter „Taktik“). Jede Tafel und jeder Standard hat eine **Einordnung**: Spielphase (`b.phase`, nur Tafeln, eine der vier
 Spielphasen), Prinzipien (`b.prinzipien`, ids aus `principles`) und Tags (`b.tags`, frei, mit Vorschlägen wie Gesamtmannschaft,
 Innenverteidiger). Jedes Prinzip zeigt seine Tafeln und hat „+ Taktiktafel“ (übernimmt Prinzip und Phase; Prinzipien der Phase
 „Standards“ legen einen Standard an). Die **Bibliothek** hat Ordner: Alle (Gesamtpool), Spielphilosophie › 4 Spielphasen,

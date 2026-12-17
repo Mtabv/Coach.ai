@@ -1,5 +1,5 @@
 import { splitMessage } from '../../ai/textAssistant';
-import type { KitCombination, Player, Preparation, QuestionId, SquadSnapshot, TeamProfile } from '../../domain/types';
+import type { KitCombination, Player, Preparation, QuestionId, SquadSnapshot, TaktikTafel, TeamProfile } from '../../domain/types';
 
 /**
  * Das Dossier läuft als Reiter in der Spielvorbereitung der Teamzentrale (eingebettet, gleiche Adresse).
@@ -23,6 +23,8 @@ export interface TzVorbereitung {
   kleidung: string;
   kader: { name: string; nr: string; pos: string }[];
   fahrzeit: number;
+  /** Für dieses Spiel gewählte Taktiktafeln und Standards (fehlt bei älterer Teamzentrale). */
+  taktik?: TaktikTafel[];
 }
 
 /** Holt die Einträge aus der umgebenden Teamzentrale (nur gleiche Adresse, sonst null). */
@@ -132,5 +134,6 @@ export function uebernehmen(prep: Preparation, team: TeamProfile, isHome: boolea
     prep.squad = kader(team, prep, d.kader);
     prep.squadReviewed = true;
   }
+  if (Array.isArray(d.taktik)) prep.taktik = d.taktik.filter((t) => t && Array.isArray(t.varianten));
   prep.updatedAt = jetzt;
 }

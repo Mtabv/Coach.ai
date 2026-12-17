@@ -579,6 +579,20 @@ function renderBody(slide: Slide): ReactNode {
         </div>
       );
     }
+    case 'taktik':
+      return (
+        <div className={`s-taktik ${slide.halb ? 'halb' : ''} n${slide.bilder.length}`}>
+          <div className="s-taktik-bilder">
+            {slide.bilder.map((b, i) => (
+              <figure key={i}>
+                <img src={b.src} alt={b.label || slide.title} />
+                {b.label && <figcaption>{i > 0 ? '→ ' : ''}{b.label}</figcaption>}
+              </figure>
+            ))}
+          </div>
+          <p className="s-muted">{slide.info}{slide.tags.length ? ` · ${slide.tags.join(', ')}` : ''}</p>
+        </div>
+      );
     case 'auftrag':
       return (
         <div className="s-stack">
