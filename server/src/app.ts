@@ -9,6 +9,7 @@ import {
 } from './auth.js';
 import { AktionsFehler, betreuerSicht, betreuerUebernehmen, dienstErinnerungen, dienstUmlegen, neueMitteilungen, spielerAktion, spielerSicht, type Daten } from './rollen.js';
 import { reinerText, type PushDienst } from './push.js';
+import { pdfSeitenZeichnen } from './pdfSeiten.js';
 import { KiFehler, KI_MODELL, type KiAnfrage, type PdfAnalyse } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
 import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
@@ -535,7 +536,8 @@ export function createHandler(db: Db, cfg: Config) {
       }
     }
     if (path === '/api/ki/pdf-analyse' && m === 'POST') {
-      // PDF mit Übungen: Die KI erkennt Thema und Übungen und sagt, wo die Skizzen liegen. Ausgeschnitten wird im Browser.
+      // PDF mit Übungen: Die KI erkennt Thema und Übungen und sagt, wo die Skizzen liegen.
+      // Der Server zeichnet die betroffenen Seiten als Bilder (Poppler), ausgeschnitten wird im Browser.
       const u = requireStab(req);
       if (!cfg.kiPdf) throw new HttpError(503, 'KI noch nicht eingerichtet: ANTHROPIC_API_KEY fehlt in deploy/.env.');
       const stunde = Date.now() - 3600e3, l = (kiNutzung.get(u.id) ?? []).filter((t) => t > stunde);
@@ -543,7 +545,19 @@ export function createHandler(db: Db, cfg: Config) {
       kiNutzung.set(u.id, [...l, Date.now()]);
       const b = await readJson(req);
       try {
-        return send(res, 200, await cfg.kiPdf({ pdf: typeof b.pdf === 'string' ? b.pdf : '', felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined }));
+        const pdf = typeof b.pdf === 'string' ? b.pdf : '';
+        const analyse = await cfg.kiPdf({ pdf, felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined });
+        const bilder = await pdfSeitenZeichnen(Buffer.from(pdf, 'base64'), (zahl) => {
+          // Ohne Seitenangabe der KI: bei „eine Übung je Seite“ die Seite aus der Reihenfolge nehmen.
+          const jeSeite = zahl === analyse.uebungen.length;
+          analyse.uebungen.forEach((u, i) => {
+            if (u.skizze && u.skizze.seite > zahl) u.skizze = null;
+            if (!u.skizze && jeSeite) u.skizze = { seite: i + 1, rahmen: null };
+            u.seite = u.skizze?.seite ?? 0;
+          });
+          return analyse.uebungen.map((u) => u.seite).filter((n) => n > 0);
+        });
+        return send(res, 200, { ...analyse, seitenzahl: bilder.seitenzahl, seiten: bilder.seiten, ...(bilder.fehler ? { seitenFehler: bilder.fehler } : {}) });
       } catch (e) {
         if (e instanceof KiFehler) throw new HttpError(e.status, e.message);
         throw e;

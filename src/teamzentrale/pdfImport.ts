@@ -5,10 +5,14 @@
  * Gespeichert wird erst mit „Übernehmen“: Übungen einzeln in den Übungspool, auf Wunsch dazu die Einheit
  * (öffnet „Trainingseinheit zusammenstellen“ mit diesen Übungen; dort Prinzip und Training wählen und speichern).
  */
-import { ausschneiden, pdfOeffnen, seiteZeichnen, skizzeFinden, type Rahmen } from './pdfSkizzen';
+import { ausschneiden, seiteLaden, skizzeFinden, type Rahmen } from './pdfSkizzen';
 
 export interface KiFeldInfo { key: string; label: string; hinweis?: string; optionen?: { wert: string; label: string }[] }
-interface Analyse { thema: string; uebungen: { seite: number; phase: string; skizze: { seite: number; rahmen: Rahmen | null } | null; felder: Record<string, string> }[] }
+interface Analyse {
+  thema: string; uebungen: { seite: number; phase: string; skizze: { seite: number; rahmen: Rahmen | null } | null; felder: Record<string, string> }[];
+  /** Vom Server gezeichnete Seiten (Nummer → JPEG als Daten-Adresse). */
+  seiten?: Record<string, string>; seitenFehler?: string;
+}
 interface Eintrag { an: boolean; phase: string; f: Record<string, string>; bild: string | null; seite: number }
 
 const g = <T,>(n: string): T | undefined => { try { return (0, eval)(n) as T; } catch { return undefined; } };
@@ -103,7 +107,6 @@ export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], option
     if (datei.size > 18 * 1024 * 1024) throw new Error('Das PDF ist zu groß (höchstens 18 MB).');
     const daten = await datei.arrayBuffer();
     meine.text = 'Die KI liest das PDF und erkennt die Übungen … Bei mehreren Übungen kann das bis zu einer Minute dauern.'; zeichnen();
-    const dokLaden = pdfOeffnen(daten).catch(() => null);
     const r = await fetch('/api/ki/pdf-analyse', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CoachAI': '1' },
       body: JSON.stringify({ pdf: alsBase64(daten), felder }),
@@ -117,23 +120,21 @@ export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], option
     meine.einheit = b.uebungen.length > 1;
     meine.liste = b.uebungen.map((u) => ({ an: true, phase: u.phase, f: { ...u.felder }, bild: null, seite: u.skizze?.seite || u.seite || 0 }));
     meine.text = 'Skizzen werden aus dem PDF ausgeschnitten …'; zeichnen();
-    const dok = await dokLaden;
-    if (!dok) meine.hinweis = 'Die Seiten des PDFs konnten im Browser nicht gezeichnet werden – Skizzen bitte als eigenes Bild hinzufügen.';
-    if (dok) {
-      // Ohne Seitenangabe der KI: bei „eine Übung je Seite“ die Seite aus der Reihenfolge nehmen.
-      const jeSeite = dok.numPages === meine.liste.length;
-      for (const [i, u] of b.uebungen.entries()) {
-        const nr = u.skizze?.seite || (jeSeite ? i + 1 : 0);
-        if (nr < 1 || nr > dok.numPages) continue;
-        meine.liste[i].seite = nr;
-        try {
-          let c = meine.seiten.get(nr);
-          if (!c) { c = await seiteZeichnen(dok, nr); meine.seiten.set(nr, c); }
-          const bereich = skizzeFinden(c, u.skizze?.rahmen ?? null);
-          if (bereich) meine.liste[i].bild = ausschneiden(c, bereich);
-        } catch (e) { console.warn('Skizze', e); }
-      }
-      if (!meine.liste.some((e) => e.bild)) meine.hinweis = 'Es wurden keine Skizzen gefunden. Im Reiter der Übung kannst du „Ganze Seite nehmen“ oder ein eigenes Bild wählen.';
+    const seiten = b.seiten ?? {};
+    for (const [i, u] of b.uebungen.entries()) {
+      const nr = u.skizze?.seite || 0, url = seiten[nr];
+      if (!nr || !url) continue;
+      meine.liste[i].seite = nr;
+      try {
+        let c = meine.seiten.get(nr);
+        if (!c) { c = await seiteLaden(url); meine.seiten.set(nr, c); }
+        const bereich = skizzeFinden(c, u.skizze?.rahmen ?? null);
+        if (bereich) meine.liste[i].bild = ausschneiden(c, bereich);
+      } catch (e) { console.warn('Skizze', e); }
+    }
+    if (!meine.liste.some((e) => e.bild)) {
+      meine.hinweis = b.seitenFehler ? `${b.seitenFehler} Skizzen bitte als eigenes Bild hinzufügen.`
+        : 'Es wurden keine Skizzen gefunden. Im Reiter der Übung kannst du „Ganze Seite nehmen“ oder ein eigenes Bild wählen.';
     }
     meine.status = 'fertig';
     meine.reiter = meine.liste.length === 1 ? 0 : -1;

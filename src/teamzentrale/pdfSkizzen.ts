@@ -1,41 +1,26 @@
 /**
- * Skizzen aus einem PDF ausschneiden: Die Seite wird im Browser gezeichnet (pdf.js), danach wird der Bereich
- * der Skizze gesucht. So klappt es mit eingebetteten Bildern und mit gezeichneten Skizzen (Vektorgrafik).
+ * Skizzen aus PDF-Seiten ausschneiden: Der Server zeichnet die Seiten als Bilder (Poppler), hier wird der Bereich
+ * der Skizze gesucht. So klappt es mit eingebetteten Bildern und mit gezeichneten Skizzen (Vektorgrafik), auf jedem Gerät.
  * Die KI liefert einen ungefähren Rahmen; der genaue Rand kommt aus dem Seitenbild selbst
  * (Blöcke, die durch weiße Streifen getrennt sind).
  */
 
 export interface Rahmen { links: number; oben: number; rechts: number; unten: number }
 interface Block { x0: number; y0: number; x1: number; y1: number }
-type PdfDok = { numPages: number; getPage(n: number): Promise<{ getViewport(o: { scale: number }): { width: number; height: number }; render(o: object): { promise: Promise<void> } }> };
 
-let pdfjsLaden: Promise<{ getDocument(o: object): { promise: Promise<PdfDok> } }> | null = null;
-
-/** pdf.js erst bei Bedarf laden (groß, wird nur beim Import gebraucht). */
-async function pdfjs() {
-  pdfjsLaden ??= (async () => {
-    const [lib, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')]);
-    lib.GlobalWorkerOptions.workerSrc = worker.default;
-    return lib as unknown as { getDocument(o: object): { promise: Promise<PdfDok> } };
-  })();
-  return pdfjsLaden;
-}
-
-export async function pdfOeffnen(daten: ArrayBuffer): Promise<PdfDok> {
-  const lib = await pdfjs();
-  return lib.getDocument({ data: new Uint8Array(daten.slice(0)), isEvalSupported: false }).promise;
-}
-
-/** Seite als Bild zeichnen (Breite in Pixeln). */
-export async function seiteZeichnen(dok: PdfDok, nr: number, breite = 2000): Promise<HTMLCanvasElement> {
-  const seite = await dok.getPage(nr);
-  const v1 = seite.getViewport({ scale: 1 }), vp = seite.getViewport({ scale: breite / v1.width });
-  const c = document.createElement('canvas');
-  c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-  const x = c.getContext('2d')!;
-  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-  await seite.render({ canvasContext: x, canvas: c, viewport: vp }).promise;
-  return c;
+/** Seitenbild (Daten-Adresse) in eine Zeichenfläche laden. */
+export function seiteLaden(url: string): Promise<HTMLCanvasElement> {
+  return new Promise((ok, fehler) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      c.width = img.naturalWidth; c.height = img.naturalHeight;
+      const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0);
+      ok(c);
+    };
+    img.onerror = () => fehler(new Error('Seitenbild nicht lesbar'));
+    img.src = url;
+  });
 }
 
 /** Tinte = nicht (fast) weiß. */
