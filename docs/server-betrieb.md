@@ -174,6 +174,12 @@ Das große Feld steht hochkant (gegnerisches Tor oben, Spielerliste daneben); �
 dann verschieben. Pfeile und Texte gehören zum Schritt, in dem sie gezeichnet wurden, und wachsen beim Abspielen mit,
 während sich alles zum nächsten Schritt bewegt. Die nächste Schrittnummer antippen spielt nur diesen Übergang ab.
 Gespeichert in b.schritte/b.schritt; die sichtbaren Felder einer Tafel sind immer der angezeigte Schritt.
+**Varianten**, auf Tafeln und Standards: Leiste „Varianten A – … · B – … · + Variante“ über dem Ablauf. „+ Variante“ fragt nach
+einem Namen (z. B. „Pass zum Innenverteidiger“), übernimmt die Ausgangslage (Schritt 1 der angezeigten Variante, ohne Pfeile
+und Texte) und hat einen eigenen Ablauf mit eigenen Schritten. Beim ersten Mal wird auch nach dem Namen des bisherigen Ablaufs
+(Variante A) gefragt. Antippen einer Variante wechselt dorthin und spielt ihren Ablauf ab; ✎ benennt um, × löscht.
+Gespeichert in b.varianten = [{id, name, schritte, schritt}] und b.variante; die angezeigte Variante liegt wie bisher in
+b.schritte (ihr Eintrag hat schritte: null). Bleibt nur eine Variante übrig, entfällt die Leiste.
 
 **Probespieler** (state.probespieler) lassen sich mit Name und Position hinzufügen und stehen nur in Taktiktafel und
 Standards zur Verfügung, nicht im Kader und nicht am Spieltag. Entfernen nimmt sie auch von allen Tafeln und Standards.
