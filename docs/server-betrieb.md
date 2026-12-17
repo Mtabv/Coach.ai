@@ -147,6 +147,15 @@ Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „
 
 Im Spielerprofil (Kader › Spieler) „Inaktiv setzen“ mit Datum (`state.inaktiv`, Patch r66). Bis zum Vortag zählt der Spieler normal, ab dem Datum nicht mehr: Teilnahme, Zu- und Absagen, Verfügbarkeit, Spieltagskader, Dienste (auch automatisches Umlegen), Gesprächsimpulse, Nachrichten „an alle“ und Auswertungen von 11Plan KI. Im Kader bleibt er grau mit „inaktiv ab …“ sichtbar; „Wieder aktiv setzen“ hebt es auf.
 
+## Taktiktafel (Kader › Taktiktafel)
+
+Eigene Tafeln zum Ausprobieren von Systemen und Besetzungen, unabhängig von den Aufstellungen am Spieltag
+(gespeichert in state.tafeln). Je Tafel ein großes Feld und beliebig viele Halbfelder (halber Platz, gegnerisches Tor oben,
+aufklappbar daneben), jedes mit eigenem System und eigener Besetzung. Position antippen und Spieler wählen, zwei Positionen
+nacheinander antippen tauscht, Positionen lassen sich verschieben. Tafeln lassen sich anlegen, umbenennen, kopieren und löschen;
+gespeichert wird automatisch. Zur Auswahl stehen 4-2-3-1, 4-4-2, 4-3-3, 4-1-4-1, 4-4-2 Raute, 3-5-2, 3-4-3, 5-3-2 und eigene,
+am Spieltag gespeicherte Systeme.
+
 ## Rückennummer und Kapitäne
 
 Nummer und Kapitän kommen zunächst von FuPa. Im Spielerprofil (Kader › Spieler › „Nummer & Kapitän“) lassen sich
