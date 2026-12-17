@@ -180,6 +180,13 @@ und Texte) und hat einen eigenen Ablauf mit eigenen Schritten. Beim ersten Mal w
 (Variante A) gefragt. Antippen einer Variante wechselt dorthin und spielt ihren Ablauf ab; ✎ benennt um, × löscht.
 Gespeichert in b.varianten = [{id, name, schritte, schritt}] und b.variante; die angezeigte Variante liegt wie bisher in
 b.schritte (ihr Eintrag hat schritte: null). Bleibt nur eine Variante übrig, entfällt die Leiste.
+**Farbe** wird im Dropdown neben den Werkzeugen gewählt und gilt für alle neuen Pfeile, Zonen und Texte, bis man sie ändert
+(`state.tafelFarbe`, nur Ansicht).
+**Für Spieler freigeben** (Knopf neben „Löschen“ bzw. bei jedem Standard): fragt wie beim Löschen, ob das Team eine
+Mitteilung mit Push bekommt (`window.__11planFreigabe` aus `src/teamzentrale/loeschen.ts`). Gesetzt wird `b.freigabe = true`;
+nochmals antippen nimmt die Freigabe zurück. Die Spieler-App zeigt dann den Reiter **„Taktik“**: freigegebene Tafeln und
+Standards, Varianten und Ablauf zum Abspielen, nichts änderbar. Der Server (`spielerSicht` in `server/src/rollen.ts`) schickt
+nur freigegebene Tafeln/Standards, ohne Notiz, und nur Probespieler, die darauf stehen. Spätere Änderungen sehen die Spieler sofort.
 
 **Probespieler** (state.probespieler) lassen sich mit Name und Position hinzufügen und stehen nur in Taktiktafel und
 Standards zur Verfügung, nicht im Kader und nicht am Spieltag. Entfernen nimmt sie auch von allen Tafeln und Standards.

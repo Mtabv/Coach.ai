@@ -120,6 +120,14 @@ const CSS = `
 `;
 
 export function loeschenStarten() {
+  // Für die Taktiktafel: „Für Spieler freigeben“ mit der Frage, ob das Team benachrichtigt wird
+  (window as unknown as { __11planFreigabe?: unknown }).__11planFreigabe = async (was: string): Promise<boolean> => {
+    const t = await loeschenFragen(`„${was}“ für die Spieler freigeben?`, 'Die Spieler sehen es dann in der Spieler-App unter „Taktik“ und können die Abläufe abspielen, aber nichts ändern. Die Notiz bleibt beim Trainerteam.',
+      `Neu in der Spieler-App unter „Taktik“: ${was}. Schaut es euch bitte vor dem nächsten Training an.`, 'Freigeben');
+    if (t === null) return false;
+    if (t) mitteilen(spielerIds(), t, 'Neue Taktik freigegeben');
+    return true;
+  };
   const R = global('R') as Record<string, () => string> | undefined;
   if (!R || typeof R.einheit !== 'function') return;
   const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);

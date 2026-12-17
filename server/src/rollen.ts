@@ -70,6 +70,11 @@ export function spielerSicht(daten: Daten, pid: string): Daten {
   out.state = nur(st, ['pv', 'rides', 'plan', 'travel', 'released', 'kitPhoto']);
   out.state.notices = arr(st.notices).filter((n) => n.to === pid);
   if (isObj(st.texts)) out.state.texts = Object.fromEntries(Object.entries(st.texts).filter(([k]) => erlaubteTexte(k)));
+  // Taktiktafeln und Standards: nur die freigegebenen, ohne die Notiz des Trainers; Probespieler nur, wenn sie darauf stehen
+  const frei = (l: unknown) => arr(l).filter((b) => b.freigabe === true).map((b) => { const c = kopie(b); delete c.notiz; return c; });
+  out.state.tafeln = frei(st.tafeln); out.state.standards = frei(st.standards);
+  const drauf = new Set([...arr(out.state.tafeln), ...arr(out.state.standards)].flatMap((b) => arr<unknown>(b.xi)).map(String));
+  out.state.probespieler = arr(st.probespieler).filter((x) => drauf.has(String(x.id))).map((x) => nur(x, ['id', 'name', 'pos', 'probe']));
   // Trainer-Anwesenheit: nur die eigenen Einträge
   if (isObj(st.att)) out.state.att = Object.fromEntries(Object.entries(st.att).map(([eid, m]) => [eid, isObj(m) && pid in m ? { [pid]: m[pid] } : {}]));
   return out;

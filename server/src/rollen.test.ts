@@ -67,6 +67,19 @@ describe('Spieler', () => {
     expect(s.state?.att).toEqual({ e1: { 'p-a': { s: 'nein', why: 'krank' } } });
   });
 
+  it('sieht nur freigegebene Taktiktafeln und Standards, ohne Notiz, und nur Probespieler darauf', () => {
+    const d = stand();
+    d.state = { ...(d.state ?? {}),
+      tafeln: [{ id: 't1', name: 'Pressing', freigabe: true, notiz: 'intern', xi: ['p-a', 'pr1'] }, { id: 't2', name: 'Geheim', xi: [] }],
+      standards: [{ id: 's1', name: 'Ecke kurz', art: 'offensiv', freigabe: true, xi: [] }, { id: 's2', name: 'Freistoß', art: 'defensiv' }],
+      probespieler: [{ id: 'pr1', name: 'Max Probe', pos: 'ST', probe: true }, { id: 'pr2', name: 'Nicht drauf', pos: 'IV', probe: true }] };
+    const s = spielerSicht(d, 'p-a');
+    expect((s.state?.tafeln as Daten[]).map((b) => b.name)).toEqual(['Pressing']);
+    expect((s.state?.tafeln as Daten[])[0].notiz).toBeUndefined();
+    expect((s.state?.standards as Daten[]).map((b) => b.name)).toEqual(['Ecke kurz']);
+    expect(s.state?.probespieler).toEqual([{ id: 'pr1', name: 'Max Probe', pos: 'ST', probe: true }]);
+  });
+
   it('kann zu- und absagen, Abwesenheit eintragen und nur eigene löschen', () => {
     let d = spielerAktion(stand(), 'p-c', { typ: 'absage', eid: 'e1', why: 'Arbeit', note: 'Spätschicht' });
     expect((d.absences as Daten[]).some((a) => a.pid === 'p-c' && a.src === 'e1' && a.why === 'Arbeit: Spätschicht')).toBe(true);
