@@ -39,8 +39,8 @@ function tafelFeld(T, b, key, art) {
   return `<div class="tpitch ${halb ? 'halb' : art === 'hoch' ? 'hoch' : 'voll'} ${modus}" data-tboard="${key}" data-tart="${art || ''}">${linien}
     ${tafelZeichnung(b, key, art)}
     ${b.gegner && b.gegner.an ? gegnerF(b).map(([pos, x, y], i) => { const [l, o] = tMap(art, x, y); return `<button type="button" class="spot gspot" data-gspot="${key}|${i}" style="left:${l}%;top:${o}%" title="Gegner ${esc(pos)}"><span class="dot">${esc(pos)}</span></button>`; }).join('') : ''}
-    ${F.map(([pos, x, y], i) => { const q = tafelPerson(b.xi[i]); const [l, o] = tMap(art, x, y);
-      return `<button type="button" class="spot tspot ${an === i ? 'active' : ''} ${q ? '' : 'leer'}" data-tspot="${key}|${i}" style="left:${l}%;top:${o}%"><span class="dot ${q && q.probe ? 'probe' : ''}">${q ? (q.nr || pos) : pos}</span><span class="nm">${q ? esc(nachname(q.name)) : pos}</span></button>`; }).join('')}
+    ${F.map(([pos, x, y], i) => { const q = b.anonym ? null : tafelPerson(b.xi[i]); const [l, o] = tMap(art, x, y);
+      return `<button type="button" class="spot tspot ${an === i ? 'active' : ''} ${q || (b.anonym && b.xi[i]) ? '' : 'leer'}" data-tspot="${key}|${i}" style="left:${l}%;top:${o}%"><span class="dot ${q && q.probe ? 'probe' : ''}">${q ? (q.nr || pos) : pos}</span>${b.anonym ? '' : `<span class="nm">${q ? esc(nachname(q.name)) : pos}</span>`}</button>`; }).join('')}
     ${(b.texte || []).map(x => { const [l, o] = tMap(art, ...x.p); return `<span class="ttext" data-ttext="${key}|${x.id}" style="left:${l}%;top:${o}%" title="Ziehen zum Verschieben, antippen zum Ändern">${esc(x.t)}</span>`; }).join('')}
     ${Array.isArray(b.ball) ? (() => { const [l, o] = tMap(art, ...b.ball); return `<span class="tballel" data-tballpos="${key}" style="left:${l}%;top:${o}%" title="Ball – zum Verschieben ziehen"></span>`; })() : ''}</div>`;
 }
@@ -50,6 +50,7 @@ function tafelWerkzeuge(b, key, klein) {
   const knopf = (w, l, t) => `<button type="button" class="${wz === w ? 'on' : ''}" data-twz="${key}|${w}" title="${t}" aria-pressed="${wz === w}">${l}</button>`;
   return `<div class="twz ${klein ? 'klein' : ''}"><span class="seg">${knopf('hand', 'Spieler', 'Spieler setzen und verschieben')}${knopf('pass', '➝ Pass', 'Pass zeichnen: auf dem Feld ziehen')}${knopf('lauf', '⇢ Lauf', 'Laufweg zeichnen (gestrichelt)')}${knopf('dribbling', '〰 Dribbling', 'Dribbling zeichnen (Wellenlinie)')}${knopf('zone', '▭ Zone', 'Zone markieren: Rechteck aufziehen')}${knopf('text', 'T Text', 'Text aufs Feld setzen: auf das Feld tippen')}${knopf('radier', '⌫ Radierer', 'Radierer: Pfeil, Zone, Text oder Gegenspieler antippen')}</span>
     <span class="row" style="gap:6px"><button type="button" class="btn ghost small" data-tgegner="${key}" title="${g.an ? 'Alle Gegner ausblenden' : 'Gegnerische Mannschaft mit System einblenden'}">${g.an ? 'Gegner ausblenden' : '+ Gegner (Mannschaft)'}</button><button type="button" class="btn ghost small" data-tgegner1="${key}" title="Einen einzelnen Gegenspieler hinzufügen">+ Gegenspieler</button>${g.an ? `<select class="f klein" data-tgsel="${key}" aria-label="System des Gegners">${Object.keys(tafelSysteme()).map(k => `<option value="${esc(k)}" ${!eigen && (g.f || '4-4-2') === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}${eigen ? `<option selected>${esc(g.f || '4-4-2')} (angepasst)</option>` : ''}</select>` : ''}
+    <button type="button" class="btn ghost small ${b.anonym ? 'on' : ''}" data-tanonym="${key}" title="Namen und Nummern ein- oder ausblenden, z. B. um eine Idee zu zeigen, ohne dass feststeht, wer wo spielt">${b.anonym ? '👁 Namen einblenden' : '🙈 Namen ausblenden'}</button>
     <button type="button" class="btn ghost small" data-tballan="${key}">${Array.isArray(b.ball) ? 'Ball weg' : '+ Ball'}</button>
     ${(b.pfeile || []).length || (b.zonen || []).length || (b.texte || []).length ? `<button type="button" class="btn ghost small" data-tzleer="${key}">Zeichnungen löschen</button>` : ''}</span></div>`;
 }
@@ -74,6 +75,7 @@ rep("  else if (d.komtab) {", """  else if (d.tquer) { state.tafelQuer = !state.
     if (!g.an) { g.an = true; g.pos = []; } else g.pos = gegnerF(b).map(r => [...r]);
     const n = g.pos.length; g.pos.push(['G', 60 + (n % 4) * 5, 30 + (n % 5) * 10]); b.at = TODAY;
     state.flash = 'Gegenspieler hinzugefügt (in der Mitte der gegnerischen Hälfte). Einfach dorthin ziehen, wo er stehen soll.'; render(); }
+  else if (d.tanonym) { const b = tafelBoard(d.tanonym); if (b) { if (b.anonym) delete b.anonym; else b.anonym = true; b.at = TODAY; render(); } }
   else if (d.tballan) { const b = tafelBoard(d.tballan); if (b) { b.ball = Array.isArray(b.ball) ? null : [50, 50]; b.at = TODAY; render(); } }
   else if (d.tzleer) { const b = tafelBoard(d.tzleer); if (b && confirm('Alle Pfeile, Zonen und Texte auf diesem Feld löschen?')) { b.pfeile = []; b.zonen = []; b.texte = []; b.at = TODAY; render(); } }
   else if (d.komtab) {""")
