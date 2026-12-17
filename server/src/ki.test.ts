@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createServer, type Server } from 'node:http';
-import { kiDienst, KI_MODELL, schemaFuer, type KiFeld } from './ki';
+import { kiDienst, kiPdfDienst, KI_MODELL, schemaFuer, type KiFeld } from './ki';
 
 /** Nachgebauter Anthropic-Server: merkt sich die Anfrage und antwortet wie die Messages-API. */
 let srv: Server, url = '', letzte: Record<string, any> = {}, antwort: { status: number; body: unknown } = { status: 200, body: {} };
@@ -44,16 +44,19 @@ describe('KI-Verteilung', () => {
     expect(f).toEqual({ name: 'Doppelter Sechzehner', art: '', aufbau: 'Zwei Strafräume', ziel: '' });
   });
 
-  it('schickt ein PDF als Dokument mit und prüft es vorher', async () => {
-    antwort = { status: 200, body: msg(JSON.stringify({ name: '3 gegen 2', art: 'Spielform', aufbau: 'Feld 40 x 30 m', ziel: '' })) };
+  it('erkennt mehrere Übungen im PDF samt Skizzen-Rahmen', async () => {
+    const u = (name: string, seite: number) => ({ phase: 'Hauptteil 1', skizze: { seite, links: 4, oben: 15, rechts: 50, unten: 39 }, felder: { name, art: 'Spielform', aufbau: 'Feld', ziel: '' } });
+    antwort = { status: 200, body: msg(JSON.stringify({ thema: 'Spielaufbau', uebungen: [u('Erste', 1), { ...u('Zweite', 0), skizze: { seite: 0, links: 0, oben: 0, rechts: 0, unten: 0 } }, u('', 3)] })) };
     const pdf = Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64');
-    const f = await kiDienst('sk', url)({ maske: 'Übung erfassen', text: '', pdf, felder: FELDER });
+    const r = await kiPdfDienst('sk', url)({ pdf, felder: FELDER });
     const inhalt = letzte.body.messages[0].content;
     expect(inhalt[0]).toEqual({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } });
-    expect(inhalt[1].type).toBe('text');
-    expect(letzte.body.system).toMatch(/PDF/);
-    expect(f.name).toBe('3 gegen 2');
-    await expect(kiDienst('sk', url)({ maske: 'x', text: '', pdf: Buffer.from('kein pdf').toString('base64'), felder: FELDER })).rejects.toThrow();
+    expect(letzte.body.output_config.format.schema.properties.uebungen.type).toBe('array');
+    expect(r.thema).toBe('Spielaufbau');
+    expect(r.uebungen.map((x) => x.felder.name)).toEqual(['Erste', 'Zweite', '']);
+    expect(r.uebungen[0].skizze).toEqual({ seite: 1, links: 4, oben: 15, rechts: 50, unten: 39 });
+    expect(r.uebungen[1].skizze).toBeNull();
+    await expect(kiPdfDienst('sk', url)({ pdf: Buffer.from('kein pdf').toString('base64'), felder: FELDER })).rejects.toThrow(/kein PDF/);
   });
 
   it('meldet verständliche Fehler', async () => {

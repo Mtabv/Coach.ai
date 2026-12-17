@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import { backup, openDb } from './db.js';
 import { createHandler } from './app.js';
-import { kiDienst } from './ki.js';
+import { kiDienst, kiPdfDienst } from './ki.js';
 import { fragenDienst } from './kiFragen.js';
 import { pushDienst } from './push.js';
 
@@ -28,6 +28,7 @@ const handler = createHandler(db, {
   // Push: Schlüssel erzeugt der Server selbst (Datenordner). Kontaktangabe für die Push-Dienste.
   push: pushDienst(db, join(dataDir, 'vapid.json'), adresse.startsWith('https:') ? adresse : 'mailto:push@11plan.invalid'),
   ki: env.ANTHROPIC_API_KEY ? kiDienst(env.ANTHROPIC_API_KEY, env.COACHAI_KI_URL || undefined) : undefined,
+  kiPdf: env.ANTHROPIC_API_KEY ? kiPdfDienst(env.ANTHROPIC_API_KEY, env.COACHAI_KI_URL || undefined) : undefined,
   fragen: env.ANTHROPIC_API_KEY ? fragenDienst(env.ANTHROPIC_API_KEY, env.COACHAI_KI_URL || undefined) : undefined,
 });
 

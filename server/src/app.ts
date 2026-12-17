@@ -9,11 +9,10 @@ import {
 } from './auth.js';
 import { AktionsFehler, betreuerSicht, betreuerUebernehmen, dienstErinnerungen, dienstUmlegen, neueMitteilungen, spielerAktion, spielerSicht, type Daten } from './rollen.js';
 import { reinerText, type PushDienst } from './push.js';
-import { KiFehler, KI_MODELL, type KiAnfrage } from './ki.js';
+import { KiFehler, KI_MODELL, type KiAnfrage, type PdfAnalyse } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
 import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
 import { kalenderIcs } from './kalender.js';
-import { pdfBild } from './pdfBild.js';
 import { aenderungenErmitteln, beschreiben, gleich, lesen, setzen, type Schritt } from './protokoll.js';
 import { randomBytes } from 'node:crypto';
 
@@ -46,6 +45,8 @@ export interface Config {
   spracheUrl?: string;
   /** KI-Verteilung auf Felder (Anthropic), nur wenn ANTHROPIC_API_KEY in der .env steht. */
   ki?: (a: KiAnfrage) => Promise<Record<string, string>>;
+  /** PDF mit einer oder mehreren Übungen lesen (Thema, Übungen, Skizzen-Rahmen). */
+  kiPdf?: (a: { pdf: string; felder: KiAnfrage['felder']; kontext?: string }) => Promise<PdfAnalyse>;
   /** „11Plan KI“: Fragen der Trainer zu den Daten (Anthropic), nur mit ANTHROPIC_API_KEY. */
   fragen?: FragenDienst;
   /** Push-Nachrichten (Web Push); ohne: keine Benachrichtigungen. */
@@ -57,7 +58,7 @@ const MAX_BODY = 25 * 1024 * 1024; // Zustand mit Wappen und Bildern als Daten-U
 const HISTORY_KEEP = 50;
 const MAX_PDF = 40 * 1024 * 1024;
 const MAX_AUDIO = 20 * 1024 * 1024; // etwa eine Viertelstunde Sprache
-const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 
 class HttpError extends Error { constructor(public status: number, message: string) { super(message); } }
 
@@ -533,20 +534,16 @@ export function createHandler(db: Db, cfg: Config) {
         throw e;
       }
     }
-    if (path === '/api/ki/pdf-uebung' && m === 'POST') {
-      // Übung aus einem PDF: Text und Felder liest die KI, die Skizze holt der Server direkt aus dem PDF.
+    if (path === '/api/ki/pdf-analyse' && m === 'POST') {
+      // PDF mit Übungen: Die KI erkennt Thema und Übungen und sagt, wo die Skizzen liegen. Ausgeschnitten wird im Browser.
       const u = requireStab(req);
-      if (!cfg.ki) throw new HttpError(503, 'KI noch nicht eingerichtet: ANTHROPIC_API_KEY fehlt in deploy/.env.');
+      if (!cfg.kiPdf) throw new HttpError(503, 'KI noch nicht eingerichtet: ANTHROPIC_API_KEY fehlt in deploy/.env.');
       const stunde = Date.now() - 3600e3, l = (kiNutzung.get(u.id) ?? []).filter((t) => t > stunde);
       if (l.length >= 60) throw new HttpError(429, 'Stundengrenze für die KI erreicht. Bitte später erneut.');
       kiNutzung.set(u.id, [...l, Date.now()]);
       const b = await readJson(req);
-      const pdf = typeof b.pdf === 'string' ? b.pdf : '';
       try {
-        const felder = await cfg.ki({ maske: 'Übung erfassen', text: '', pdf, felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined });
-        let bild: string | null = null;
-        try { bild = pdfBild(Buffer.from(pdf, 'base64')); } catch (e) { console.error('PDF-Bild', e); }
-        return send(res, 200, { felder, bild });
+        return send(res, 200, await cfg.kiPdf({ pdf: typeof b.pdf === 'string' ? b.pdf : '', felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined }));
       } catch (e) {
         if (e instanceof KiFehler) throw new HttpError(e.status, e.message);
         throw e;

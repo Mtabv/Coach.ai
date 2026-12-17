@@ -24,8 +24,6 @@ export interface KiAnfrage {
   felder: KiFeld[];
   /** Zusätzlicher Rahmen, z. B. Spielernamen für die Schreibweise. */
   kontext?: string;
-  /** Statt Text: ein PDF (base64), z. B. eine Übung von einer Trainingsplattform. */
-  pdf?: string;
 }
 
 export class KiFehler extends Error { constructor(public status: number, message: string) { super(message); } }
@@ -41,27 +39,13 @@ Regeln:
 - Jeder Satz gehört in höchstens ein Feld. Wenn unklar ist, wohin etwas gehört, nimm das naheliegendste Feld.
 - Antworte auf Deutsch.`;
 
-const SYSTEM_PDF = `Du bist Assistent im Trainerteam einer Amateur-Fußballmannschaft (Herren, Gruppenliga). Der Trainer hat das PDF einer Trainingsübung hochgeladen, meist aus einer Trainingsplattform (z. B. mit Überschriften wie „Organisation“, „Ablauf“, „Coaching“, „Variationen“ und Angaben wie Spielerzahl, Feldgröße, Torhüter). Deine Aufgabe: den Inhalt auf die Felder einer Eingabemaske übertragen.
-
-Regeln:
-- Übernimm den Text des PDFs möglichst wörtlich. Erfinde nichts dazu.
-- „Organisation“ gehört zum Aufbau, „Ablauf“/„Durchführung“ zum Ablauf, „Coaching“/„Tipps“ zu den Coaching-Schwerpunkten, „Variationen“/„Varianten“ zu den Variationen, „Ziel“/„Lernziel“ zum Ziel.
-- Spieler: Anzahl aus dem PDF (Feldspieler und Torhüter, z. B. „14 + 2 Torhüter“). Feld: Feldgröße, wenn genannt (z. B. „50 × 40 m“), sonst die Angabe wie „halbes Feld“.
-- Aufzählungen als Zeilen mit „- “.
-- Was im PDF nicht steht, bleibt leer (""). Ein Ziel nur, wenn es im PDF steht oder sich eindeutig aus Überschrift und Ablauf ergibt (ein knapper Satz).
-- Bei Auswahlfeldern nimm genau einen der erlaubten Werte, wenn er klar passt, sonst "".
-- Ignoriere Werbung, QR-Codes, Seitenzahlen und Altersklassen-Angaben der Plattform.
-- Antworte auf Deutsch.`;
-
 function pruefen(a: KiAnfrage) {
-  if (a.pdf !== undefined) {
-    if (typeof a.pdf !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(a.pdf.slice(0, 200))) throw new KiFehler(400, 'Ungültiges PDF.');
-    if (a.pdf.length > 24 * 1024 * 1024) throw new KiFehler(413, 'Das PDF ist zu groß (höchstens 18 MB).');
-    if (!Buffer.from(a.pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')) throw new KiFehler(400, 'Das ist kein PDF.');
-  } else {
-    if (typeof a.text !== 'string' || !a.text.trim()) throw new KiFehler(400, 'Kein Text.');
-    if (a.text.length > 12000) throw new KiFehler(413, 'Der Text ist zu lang.');
-  }
+  if (typeof a.text !== 'string' || !a.text.trim()) throw new KiFehler(400, 'Kein Text.');
+  if (a.text.length > 12000) throw new KiFehler(413, 'Der Text ist zu lang.');
+  felderPruefen(a);
+}
+
+function felderPruefen(a: { felder: KiFeld[]; kontext?: string }) {
   if (!Array.isArray(a.felder) || !a.felder.length || a.felder.length > 40) throw new KiFehler(400, 'Felder fehlen.');
   for (const f of a.felder) {
     if (!f || typeof f.key !== 'string' || !/^[a-z][a-z0-9_]{0,30}$/.test(f.key)) throw new KiFehler(400, 'Ungültiges Feld.');
@@ -91,18 +75,23 @@ export function kiDienst(apiKey: string, baseURL?: string) {
   const client = new Anthropic({ apiKey, ...(baseURL ? { baseURL } : {}), maxRetries: 2, timeout: 90_000 });
   return async function verteilen(a: KiAnfrage): Promise<Record<string, string>> {
     pruefen(a);
+    const roh = await jsonAntwort(client, {
+      model: KI_MODELL,
+      max_tokens: 4000,
+      system: SYSTEM,
+      messages: [{ role: 'user', content: auftrag(a) }],
+      // Einfache Zuordnung: wenig Nachdenken genügt und hält die Kosten bei rund einem Cent.
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: schemaFuer(a.felder) } },
+    }, 'Der Text war zu lang für eine Verteilung. Bitte in kürzeren Teilen diktieren.');
+    return felderAus(a.felder, roh);
+  };
+}
+
+/** Anfrage stellen, Fehler verständlich machen, JSON-Antwort zurückgeben. */
+async function jsonAntwort(client: Anthropic, p: Anthropic.MessageCreateParamsNonStreaming, zuLang: string): Promise<Record<string, unknown>> {
     let r: Anthropic.Message;
     try {
-      r = await client.messages.create({
-        model: KI_MODELL,
-        max_tokens: 4000,
-        system: a.pdf ? SYSTEM_PDF : SYSTEM,
-        messages: [{ role: 'user', content: a.pdf
-          ? [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.pdf } }, { type: 'text', text: auftrag({ ...a, text: '(siehe PDF)' }).replace('Gesprochener Text des Trainers:', 'Inhalt: das beigefügte PDF') }]
-          : auftrag(a) }],
-        // Einfache Zuordnung: wenig Nachdenken genügt und hält die Kosten bei rund einem Cent.
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: schemaFuer(a.felder) } },
-      });
+      r = await client.messages.create(p);
     } catch (e) {
       if (e instanceof Anthropic.AuthenticationError) throw new KiFehler(503, 'Der API-Schlüssel von Anthropic ist ungültig. Bitte in deploy/.env prüfen.');
       if (e instanceof Anthropic.PermissionDeniedError) throw new KiFehler(503, 'Anthropic hat die Anfrage abgelehnt (Berechtigung). Bitte das Konto prüfen.');
@@ -112,18 +101,97 @@ export function kiDienst(apiKey: string, baseURL?: string) {
       throw new KiFehler(502, 'Die KI ist gerade nicht erreichbar. Bitte später erneut.');
     }
     if (r.stop_reason === 'refusal') throw new KiFehler(422, 'Die KI hat diesen Text nicht verarbeitet.');
-    if (r.stop_reason === 'max_tokens') throw new KiFehler(422, 'Der Text war zu lang für eine Verteilung. Bitte in kürzeren Teilen diktieren.');
+    if (r.stop_reason === 'max_tokens') throw new KiFehler(422, zuLang);
     const text = r.content.filter((b): b is Anthropic.TextBlock => b.type === 'text').map((b) => b.text).join('');
     let roh: unknown;
     try { roh = JSON.parse(text); } catch { throw new KiFehler(502, 'Die Antwort der KI war unvollständig. Bitte erneut versuchen.'); }
     if (!roh || typeof roh !== 'object') throw new KiFehler(502, 'Die Antwort der KI war unvollständig. Bitte erneut versuchen.');
-    // Nur bekannte Felder, nur Text, Auswahlfelder nur mit erlaubten Werten.
-    const out: Record<string, string> = {};
-    for (const f of a.felder) {
-      const v = (roh as Record<string, unknown>)[f.key];
-      const s = typeof v === 'string' ? v.trim() : '';
-      out[f.key] = f.optionen && s && !f.optionen.some((o) => o.wert === s) ? '' : s;
-    }
-    return out;
+    return roh as Record<string, unknown>;
+}
+
+/** Nur bekannte Felder, nur Text, Auswahlfelder nur mit erlaubten Werten. */
+function felderAus(felder: KiFeld[], roh: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const f of felder) {
+    const v = roh && typeof roh === 'object' ? (roh as Record<string, unknown>)[f.key] : undefined;
+    const s = typeof v === 'string' ? v.trim() : '';
+    out[f.key] = f.optionen && s && !f.optionen.some((o) => o.wert === s) ? '' : s;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- PDF mit einer oder mehreren Übungen
+
+const SYSTEM_PDF = `Du bist Assistent im Trainerteam einer Amateur-Fußballmannschaft (Herren, Gruppenliga). Der Trainer hat ein PDF hochgeladen, meist von einer Trainingsplattform oder einem Verband: eine einzelne Übung oder eine ganze Trainingseinheit mit mehreren Übungen (oft ein Thema, dann je Übung eine Phase wie „Aufwärmen 1“ oder „Hauptteil 2“, eine Überschrift, eine Skizze und Abschnitte wie „Organisation“, „Ablauf“, „Variationen“, „Tipps und Korrekturen“). Deine Aufgabe: jede Übung erkennen und ihren Inhalt auf die Felder der Eingabemaske übertragen.
+
+Regeln:
+- Jede eigenständige Übung oder Spielform ist ein Eintrag in „uebungen“, in der Reihenfolge des PDFs. Meist steht eine Übung auf einer Seite, manchmal mehrere auf einer Seite oder eine über zwei Seiten.
+- „thema“: das übergeordnete Thema der Einheit, wenn das PDF eines nennt (sonst "").
+- „phase“: die Angabe wie „Aufwärmen 1“, „Hauptteil 2“, „Schlussteil“, sonst "".
+- „name“: die Überschrift der Übung (normal geschrieben, nicht in Großbuchstaben).
+- „skizze“: wo die Zeichnung oder das Bild der Übung liegt: „seite“ (1 = erste Seite) und der Rahmen in Prozent der Seitenbreite und -höhe, gemessen von oben links („links“, „oben“, „rechts“, „unten“, je 0 bis 100). Nur die Skizze selbst, ohne Text daneben. Gibt es keine Skizze, „seite“ 0.
+- Art: für Aufwärmen „Fußballspezifische Erwärmung“, sonst die passende Art, falls erlaubt.
+- „Tipps und Korrekturen“ gehören zu den Coaching-Schwerpunkten.
+- Dauer nur, wenn das PDF sie nennt (nur die Zahl in Minuten), sonst "".
+- Übernimm den Text des PDFs möglichst wörtlich. Erfinde nichts dazu.
+- „Organisation“ gehört zum Aufbau, „Ablauf“/„Durchführung“ zum Ablauf, „Coaching“/„Tipps“ zu den Coaching-Schwerpunkten, „Variationen“/„Varianten“ zu den Variationen, „Ziel“/„Lernziel“ zum Ziel.
+- Spieler: Anzahl aus dem PDF (Feldspieler und Torhüter, z. B. „14 + 2 Torhüter“). Feld: Feldgröße, wenn genannt (z. B. „50 × 40 m“), sonst die Angabe wie „halbes Feld“.
+- Aufzählungen als Zeilen mit „- “.
+- Was im PDF nicht steht, bleibt leer (""). Ein Ziel nur, wenn es im PDF steht oder sich eindeutig aus Überschrift und Ablauf ergibt (ein knapper Satz).
+- Bei Auswahlfeldern nimm genau einen der erlaubten Werte, wenn er klar passt, sonst "".
+- Ignoriere Werbung, QR-Codes, Seitenzahlen und Altersklassen-Angaben der Plattform.
+- Antworte auf Deutsch.`;
+
+export interface PdfUebung { seite: number; phase: string; skizze: { seite: number; links: number; oben: number; rechts: number; unten: number } | null; felder: Record<string, string> }
+export interface PdfAnalyse { thema: string; uebungen: PdfUebung[] }
+
+/** Schema für die PDF-Analyse: Thema und eine Liste von Übungen mit Skizzen-Rahmen und den Feldern der Maske. */
+export function pdfSchema(felder: KiFeld[]) {
+  const zahl = { type: 'number' };
+  return {
+    type: 'object', additionalProperties: false, required: ['thema', 'uebungen'],
+    properties: {
+      thema: { type: 'string' },
+      uebungen: { type: 'array', items: {
+        type: 'object', additionalProperties: false, required: ['phase', 'skizze', 'felder'],
+        properties: {
+          phase: { type: 'string' },
+          skizze: { type: 'object', additionalProperties: false, required: ['seite', 'links', 'oben', 'rechts', 'unten'], properties: { seite: { type: 'integer' }, links: zahl, oben: zahl, rechts: zahl, unten: zahl } },
+          felder: schemaFuer(felder),
+        },
+      } },
+    },
+  };
+}
+
+export function kiPdfDienst(apiKey: string, baseURL?: string) {
+  const client = new Anthropic({ apiKey, ...(baseURL ? { baseURL } : {}), maxRetries: 1, timeout: 240_000 });
+  return async function analysieren(a: { pdf: string; felder: KiFeld[]; kontext?: string }): Promise<PdfAnalyse> {
+    if (typeof a.pdf !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(a.pdf.slice(0, 200))) throw new KiFehler(400, 'Ungültiges PDF.');
+    if (a.pdf.length > 24 * 1024 * 1024) throw new KiFehler(413, 'Das PDF ist zu groß (höchstens 18 MB).');
+    if (!Buffer.from(a.pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')) throw new KiFehler(400, 'Das ist kein PDF.');
+    felderPruefen(a);
+    const feldListe = a.felder.map((f) => `- ${f.key}: ${f.label}${f.hinweis ? ` – ${f.hinweis}` : ''}.${f.optionen ? ` Erlaubte Werte: ${f.optionen.map((o) => `"${o.wert}" (${o.label})`).join(', ')}.` : ''}`).join('\n');
+    const roh = await jsonAntwort(client, {
+      model: KI_MODELL,
+      max_tokens: 16000,
+      system: SYSTEM_PDF,
+      messages: [{ role: 'user', content: [
+        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.pdf } },
+        { type: 'text', text: `Maske: Übung erfassen\n\nFelder je Übung:\n${feldListe}\n\n${a.kontext ? `Hinweise: ${a.kontext}\n\n` : ''}Erkenne alle Übungen im beigefügten PDF.` },
+      ] }],
+      output_config: { effort: 'low', format: { type: 'json_schema', schema: pdfSchema(a.felder) } },
+    }, 'Das PDF ist zu umfangreich. Bitte in kleineren Teilen hochladen.');
+    const z = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0);
+    const liste = Array.isArray(roh.uebungen) ? roh.uebungen.slice(0, 40) : [];
+    return {
+      thema: typeof roh.thema === 'string' ? roh.thema.trim().slice(0, 200) : '',
+      uebungen: liste.map((u: Record<string, unknown>) => {
+        const k = (u?.skizze ?? {}) as Record<string, unknown>, seite = typeof k.seite === 'number' && k.seite >= 1 ? Math.floor(k.seite) : 0;
+        const r = { links: z(k.links), oben: z(k.oben), rechts: z(k.rechts), unten: z(k.unten) };
+        const ok = seite > 0 && r.rechts - r.links >= 3 && r.unten - r.oben >= 3;
+        return { seite, phase: typeof u?.phase === 'string' ? u.phase.trim().slice(0, 60) : '', skizze: ok ? { seite, ...r } : null, felder: felderAus(a.felder, u?.felder) };
+      }).filter((u) => u.felder.name || u.felder.ablauf || u.felder.aufbau),
+    };
   };
 }

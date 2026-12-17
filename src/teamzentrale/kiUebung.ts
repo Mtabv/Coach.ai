@@ -32,9 +32,6 @@ const knopf = () => document.querySelector<HTMLButtonElement>('button.ki-ganz');
 const meldung = () => document.querySelector<HTMLElement>('.ki-meldung');
 
 function zeigen(zustand: 'bereit' | 'rec' | 'arbeit', text = '') {
-  const pdf = document.querySelector<HTMLElement>('.ki-pdf');
-  const pdfText = pdf?.querySelector<HTMLElement>('.ki-pdf-t');
-  if (pdf && pdfText) { pdf.classList.toggle('arbeit', zustand === 'arbeit'); pdfText.innerHTML = zustand === 'arbeit' && pdfLaeuft ? `<span class="kreis"></span> ${text}` : '📄 Aus PDF übernehmen'; }
   const k = knopf(); if (!k) return;
   k.classList.toggle('rec', zustand === 'rec');
   k.disabled = zustand === 'arbeit';
@@ -133,97 +130,29 @@ async function klick() {
   } catch (e) { melden(`${(e as Error).message}.`, 'warn'); }
 }
 
-// ---------------------------------------------------------------- Import aus PDF
-const g = <T,>(n: string): T | undefined => { try { return (0, eval)(n) as T; } catch { return undefined; } };
-/** Seite neu zeichnen und warten, bis die KI-Leiste wieder eingebaut ist. */
-const neuZeichnen = async () => { const f = g<() => void>('render'); if (typeof f === 'function') f(); await new Promise((ok) => setTimeout(ok, 0)); };
-
-function alsBase64(f: File): Promise<string> {
-  return new Promise((ok, fehler) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => fehler(new Error('Datei nicht lesbar')); r.readAsDataURL(f); });
-}
-/** Bild aus dem PDF verkleinern (JPEG), damit der gespeicherte Stand klein bleibt. */
-function verkleinern(url: string, max = 1600): Promise<string> {
-  return new Promise((ok) => {
-    const img = new Image();
-    img.onload = () => {
-      const f = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(img.naturalWidth * f)); c.height = Math.max(1, Math.round(img.naturalHeight * f));
-      const x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(img, 0, 0, c.width, c.height);
-      ok(c.toDataURL('image/jpeg', 0.82));
-    };
-    img.onerror = () => ok(url);
-    img.src = url;
-  });
-}
-async function pdfLesen(f: File): Promise<{ felder: Record<string, string>; bild: string | null }> {
-  if (f.size > 18 * 1024 * 1024) throw new Error(`„${f.name}“ ist zu groß (höchstens 18 MB)`);
-  const r = await fetch('/api/ki/pdf-uebung', {
-    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CoachAI': '1' },
-    body: JSON.stringify({ pdf: await alsBase64(f), felder: felderBeschreiben() }),
-  });
-  const b = await r.json().catch(() => ({})) as { felder?: Record<string, string>; bild?: string | null; fehler?: string };
-  if (!r.ok || !b.felder) throw new Error(b.fehler || 'Die KI ist gerade nicht erreichbar.');
-  return { felder: b.felder, bild: b.bild ? await verkleinern(b.bild) : null };
-}
-
-let pdfLaeuft = false;
-async function pdfImport(dateien: File[]) {
-  if (arbeitet || !dateien.length) return;
+// ---------------------------------------------------------------- Import aus PDF (eigenes Fenster, siehe pdfImport.ts)
+function pdfStarten(datei: File | undefined) {
+  if (!datei) return;
   if (kiBereit === false) { melden('KI noch nicht eingerichtet: Auf dem Server fehlt der Anthropic-Schlüssel (ANTHROPIC_API_KEY in deploy/.env).', 'warn'); return; }
-  arbeitet = true; pdfLaeuft = true;
-  const state = g<Record<string, unknown>>('state') ?? {};
-  const imgs = (state.imgs && typeof state.imgs === 'object' ? state.imgs : (state.imgs = {})) as Record<string, string>;
-  try {
-    if (dateien.length === 1) {
-      // Ein PDF: Maske vorausfüllen, der Trainer prüft und speichert selbst.
-      zeigen('arbeit', 'PDF wird gelesen …');
-      const { felder, bild } = await pdfLesen(dateien[0]);
-      const slot = document.querySelector<HTMLElement>('.ki-leiste')?.closest('.card')?.querySelector<HTMLElement>('[data-img]')?.dataset.img;
-      // Eingaben vor dem Neuzeichnen sichern, damit nichts verloren geht
-      if (bild && slot) { imgs[slot] = bild; await neuZeichnen(); }
-      const n = eintragen(felder);
-      melden(`Aus „${dateien[0].name}“ ${n} Felder vorausgefüllt${bild ? ' und die Skizze übernommen' : ''} (grün markiert). Bitte prüfen, bei Bedarf ändern und dann „Übung speichern“.`, n ? 'ok' : 'warn');
-      return;
-    }
-    // Mehrere PDFs: direkt als Übungen in den Übungspool
-    const ex = g<Record<string, unknown>[]>('exercises'), exd = g<Record<string, string[]>>('EXD');
-    if (!Array.isArray(ex) || !exd) throw new Error('Übungspool nicht gefunden');
-    const artSel = document.getElementById('ue-k') as HTMLSelectElement | null, artStd = artSel ? (artSel.value || artSel.options[0]?.value || '') : '';
-    const ok: string[] = [], fehler: string[] = [];
-    for (const [i, f] of dateien.entries()) {
-      zeigen('arbeit', `PDF ${i + 1} von ${dateien.length} …`);
-      try {
-        const { felder: v, bild } = await pdfLesen(f);
-        const id = 'xn' + Date.now() + i, name = (v.name || f.name.replace(/\.pdf$/i, '').replace(/-\d{4}-\d{2}-\d{2}T[\d-]+Z$/, '').replace(/-/g, ' ')).trim().slice(0, 80);
-        ex.push({ id, name, pr: v.prinzip || null, kind: v.art || artStd, players: v.spieler || '–', field: v.feld || '–', min: Number(/\d+/.exec(v.dauer || '')?.[0]) || 20, src: 'Trainer' });
-        exd[id] = [v.ziel || '', v.aufbau || '', v.ablauf || '', v.coaching || '', v.variationen || ''];
-        if (bild) imgs['ex-' + id] = bild;
-        ok.push(name);
-      } catch (e) { fehler.push(`${f.name}: ${(e as Error).message}`); }
-    }
-    await neuZeichnen();
-    melden(`${ok.length} von ${dateien.length} Übungen in den Übungspool übernommen${ok.length ? `: ${ok.join(', ')}` : ''}.${fehler.length ? ` Nicht geklappt: ${fehler.join('; ')}` : ''}`, fehler.length ? 'warn' : 'ok');
-  } catch (e) {
-    melden(`PDF-Import: ${(e as Error).message}`, 'warn');
-  } finally {
-    arbeitet = false; pdfLaeuft = false; zeigen('bereit');
-  }
+  const opt = (id: string) => (document.getElementById(id) as HTMLSelectElement | null)?.innerHTML ?? '';
+  void import('./pdfImport').then((m) => m.pdfImportOeffnen(datei, felderBeschreiben(), { prinzip: opt('ue-p'), art: opt('ue-k') }))
+    .catch(() => melden('Der PDF-Import konnte nicht geladen werden. Bitte die Seite neu laden.', 'warn'));
 }
 
 function einbauen() {
   const name = document.getElementById('ue-n');
-  if (!name || document.querySelector('button.ki-ganz')) return;
+  if (!name || document.querySelector('.ki-leiste')) return;
   const maske = name.closest('.card') || name.closest('.mask') || name.parentElement?.parentElement;
   if (!maske) return;
   const leiste = document.createElement('div');
   leiste.className = 'ki-leiste';
-  leiste.innerHTML = `${diktatMoeglich() ? '<button type="button" class="btn ki-ganz"></button>' : ''}<label class="btn ghost ki-pdf" title="PDF einer Übung, z. B. von einer Trainingsplattform. Mehrere PDFs auf einmal kommen direkt in den Übungspool."><span class="ki-pdf-t">📄 Aus PDF übernehmen</span><input type="file" accept="application/pdf,.pdf" multiple hidden></label><span class="note">Erzählen oder ein PDF hochladen – die KI füllt die Felder, die Skizze kommt aus dem PDF. Gespeichert wird erst mit „Übung speichern“; mehrere PDFs auf einmal landen direkt im Übungspool.</span><p class="ki-meldung" hidden></p>`;
+  leiste.innerHTML = `${diktatMoeglich() ? '<button type="button" class="btn ki-ganz"></button>' : ''}<label class="btn ghost ki-pdf" title="PDF mit einer Übung oder einer ganzen Trainingseinheit, z. B. von einer Trainingsplattform oder vom Verband">📄 Aus PDF übernehmen<input type="file" accept="application/pdf,.pdf" hidden></label><span class="note">Erzählen oder ein PDF hochladen (eine Übung oder eine ganze Einheit) – die KI erkennt die Übungen, die Skizzen kommen aus dem PDF. Gespeichert wird erst nach dem Prüfen.</span><p class="ki-meldung" hidden></p>`;
   const erstesGrid = maske.querySelector('.grid');
   if (erstesGrid) erstesGrid.before(leiste); else maske.prepend(leiste);
   leiste.querySelector('button.ki-ganz')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); void klick(); });
   const datei = leiste.querySelector<HTMLInputElement>('.ki-pdf input')!;
   datei.addEventListener('click', (e) => e.stopPropagation());
-  datei.addEventListener('change', () => { const l = [...(datei.files ?? [])].filter((f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)); datei.value = ''; void pdfImport(l); });
+  datei.addEventListener('change', () => { const f = datei.files?.[0]; datei.value = ''; if (f && !(f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) { melden('Bitte ein PDF auswählen.', 'warn'); return; } pdfStarten(f); });
   if (aufnahme) zeigen('rec', dauer(Date.now() - aufnahme.start)); else if (arbeitet) zeigen('arbeit', 'läuft …'); else zeigen('bereit');
 }
 
@@ -232,8 +161,7 @@ export function kiUebungStarten() {
   const css = document.createElement('style');
   css.textContent = `
     .ki-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; }
-    .ki-leiste .btn.ki-ganz, .ki-leiste .ki-pdf, .ki-leiste .ki-pdf-t { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-    .ki-leiste .ki-pdf.arbeit { pointer-events: none; opacity: .8; }
+    .ki-leiste .btn.ki-ganz, .ki-leiste .ki-pdf { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
     .ki-leiste .btn.ki-ganz.rec { background: var(--game, #d9534f); border-color: var(--game, #d9534f); color: #fff; }
     .ki-leiste .punkt { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: diktatPuls 1s infinite; }
     .ki-leiste .kreis { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: diktatDreh .8s linear infinite; }
