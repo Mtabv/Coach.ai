@@ -64,7 +64,7 @@ rep("""        <p class="sub" style="margin:0">Position antippen, dann einen Spi
         <p class="sub" style="margin:0">Position antippen, dann einen Spieler wählen.""")
 rep("""<b>Großes Feld</b>${tafelSystemWahl(T, 'main')}</span>""", """<b>Großes Feld</b>${tafelSystemWahl(T, 'main')}<button type="button" class="btn ghost small" data-tquer="1" title="Ausrichtung des Feldes">${state.tafelQuer ? '↕ Hochkant' : '↔ Quer'}</button></span>""")
 rep("""      ${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}""", """      ${tafelWerkzeuge(h, h.id, true)}${tafelFeld(null, h, h.id, h.art === 'defensiv' ? 'defensiv' : 'offensiv')}${tafelNotiz(h, h.id)}""")
-rep("""Positionen lassen sich auf dem Feld verschieben. Das gilt genauso für die Standards rechts.""", """Positionen, Gegner und Ball lassen sich auf dem Feld verschieben. Zum Zeichnen ein Werkzeug wählen und auf dem Feld ziehen; „Spieler“ schaltet zurück. Das gilt genauso für die Standards rechts.""")
+rep("""Positionen lassen sich auf dem Feld verschieben. Das gilt genauso für die Standards rechts.""", """Positionen, Gegner und Ball lassen sich auf dem Feld verschieben. Zum Zeichnen ein Werkzeug wählen und auf dem Feld ziehen; „Spieler“ schaltet zurück. Das gilt genauso für die Standards unten.""")
 
 # Klicks
 rep("  else if (d.komtab) {", """  else if (d.tquer) { state.tafelQuer = !state.tafelQuer; render(); }
@@ -157,5 +157,11 @@ rep("</style>", """.twz { display: flex; flex-wrap: wrap; gap: 6px 10px; align-i
 .tpitch.hoch .b5o, .tpitch.hoch .b5u { position: absolute; left: 36.5%; right: 36.5%; height: 5%; border: 2px solid rgba(255,255,255,.55); }
 .tpitch.hoch .b5o { top: 3%; border-top: 0; } .tpitch.hoch .b5u { bottom: 3%; border-bottom: 0; }
 @media (max-width: 900px) { .tfeldzeile { grid-template-columns: minmax(0, 1fr); } }
+/* Standards unter dem großen Feld, nebeneinander als Kacheln */
+.tafelwrap.mithalb, .tafelwrap.zu { grid-template-columns: minmax(0, 1fr); }
+.thalbfelder { border-top: 1px solid var(--line); padding-top: 12px; }
+.tstdgr { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; align-items: start; }
+.tstdgr > .row, .tstdgr > .note { grid-column: 1 / -1; }
+.tfeldzeile { grid-template-columns: minmax(0, 520px) minmax(220px, 1fr); }
 </style>""")
 open(p, 'w').write(s)

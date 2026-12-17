@@ -154,7 +154,7 @@ Eigene Tafeln zum Ausprobieren von Systemen und Besetzungen, unabhängig von den
 Positionen lassen sich verschieben. Tafeln lassen sich anlegen, umbenennen, kopieren und löschen; gespeichert wird automatisch.
 Zur Auswahl stehen 4-2-3-1, 4-4-2, 4-3-3, 4-1-4-1, 4-4-2 Raute, 3-5-2, 3-4-3, 5-3-2 und eigene, am Spieltag gespeicherte Systeme.
 
-Rechts daneben (aufklappbar) die **Standards**: einzeln gespeicherte Halbfelder (state.standards), getrennt nach offensiv
+Darunter (aufklappbar) die **Standards**: einzeln gespeicherte Halbfelder (state.standards), getrennt nach offensiv
 (gegnerisches Tor oben) und defensiv (eigenes Tor oben), jedes mit Name, System und eigener Besetzung, kopierbar und
 löschbar, unabhängig von den Tafeln. Ein neuer Standard übernimmt zunächst die Besetzung der gerade offenen Tafel.
 
