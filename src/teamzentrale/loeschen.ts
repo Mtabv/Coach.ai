@@ -1,7 +1,7 @@
 /**
  * Termine löschen mit der Frage „Team benachrichtigen?“.
  *
- * - In der Trainingseinheit (#einheit) steht unten „Diese Trainingseinheit löschen“.
+ * - In der Trainingseinheit (#einheit) steht unten „Dieses Training löschen“.
  * - „Termin löschen“ im Terminformular fragt ebenfalls nach.
  * Benachrichtigen heißt: Mitteilung an jeden Spieler im Kader; der Server schickt daraus eine Push-Nachricht.
  */
@@ -137,7 +137,7 @@ export function loeschenStarten() {
     const EV = global('EV') as ((id: unknown) => Termin | undefined) | undefined, naechste = global('nextTrainings') as ((n: number) => Termin[]) | undefined;
     const e = EV?.(state().trainEv) ?? naechste?.(1)[0];
     if (!e) return html;
-    return `${html}<div class="card tz-loeschen"><span class="note">Fällt das Training aus oder ist es doppelt angelegt?</span><button class="btn ghost small" data-tzevloeschen="${esc(e.id)}">Diese Trainingseinheit löschen</button></div>`;
+    return `${html}<div class="card tz-loeschen"><span class="note">Fällt das Training aus oder ist es doppelt angelegt?</span><button class="btn ghost small" data-tzevloeschen="${esc(e.id)}">Dieses Training löschen</button></div>`;
   };
   // Erfassen vor der Seite: eigene Abfrage statt der einfachen Bestätigung
   document.addEventListener('click', (ev) => {

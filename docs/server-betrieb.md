@@ -191,7 +191,13 @@ Jedes Speichern der Teamzentrale wird in einzelne Änderungen zerlegt (`server/s
 
 ### Termine löschen mit „Team benachrichtigen?“
 
-Unten in jeder Trainingseinheit steht „Diese Trainingseinheit löschen“; „Termin löschen“ im Terminformular fragt genauso (`src/teamzentrale/loeschen.ts`): Abbrechen, „Löschen, ohne Nachricht“ oder „Löschen und Team benachrichtigen“ (Text änderbar, geht an alle aktiven Spieler als Mitteilung und Push, steht unter Kommunikation › Verschickte Nachrichten).
+Unten in jedem Training (#einheit) steht „Dieses Training löschen“; „Termin löschen“ im Terminformular fragt genauso (`src/teamzentrale/loeschen.ts`): Abbrechen, „Löschen, ohne Nachricht“ oder „Löschen und Team benachrichtigen“ (Text änderbar, geht an alle aktiven Spieler als Mitteilung und Push, steht unter Kommunikation › Verschickte Nachrichten).
+
+**Übungen und Trainingseinheiten löschen** (Patch `r89`): „Übung löschen“ oben auf der Seite einer Übung, „Trainingseinheit löschen“ unten auf der Seite einer Einheit (nicht für Betreuer). Vorher kommt eine Rückfrage, die zeigt, wo das Element verwendet wird.
+- Eine gelöschte Übung verschwindet aus dem Übungspool und aus allen Trainingseinheiten. Vergangene Trainings behalten ihren Ablauf (die Übung bleibt dort zum Nachlesen stehen).
+- Eine gelöschte Trainingseinheit verschwindet aus der Liste; ihre Übungen bleiben im Pool. Trainings, in denen sie schon eingeplant war, zeigen sie weiter an.
+- Ein Abbild bleibt in `state.geloeschteUebungen` bzw. `state.geloeschteEinheiten`; rückgängig machen über Einstellungen › Änderungen.
+- Übungsart „Rondos“ heißt jetzt „Rondo“; bestehende Übungen werden beim Laden umgestellt.
 
 ### Spieler inaktiv setzen
 
