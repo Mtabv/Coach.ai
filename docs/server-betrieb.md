@@ -54,6 +54,25 @@ docker compose restart teamzentrale     # Sofort neu bauen, z. B. direkt nach ei
 
 Der Server passt die Seite beim Ausliefern an: dunkler Modus, Schriften vom eigenen Server, Kontomenü mit „Trainer einladen“ und „Abmelden“. Solange noch keine Seite gebaut ist, erscheint die ältere Oberfläche.
 
+### Menü (Symbolleiste und Reiter)
+
+Links eine schmale Symbolleiste mit den Bereichen, oben die Reiter des Bereichs (Patch `r85`):
+
+| Symbol | Reiter oben | Seiten |
+|---|---|---|
+| Woche | Übersicht · Kalender | `#dashboard`, `#kalender` |
+| Training | (Reiter auf der Seite: Aktuell, Trainingseinheiten, Übungspool, Periodisierung) | `#training` und Übung/Einheit |
+| Spiele | Spieltag · Nachbereitung | `#spieltag`, `#spiel-…` |
+| Team | Kader · Kommunikation | `#kader`, `#spieler`, `#kommunikation` |
+| Methodik | Spielidee · Taktiktafeln | `#philosophie`, `#taktik` |
+| Analytics | (Reiter auf der Seite) | `#analytics` |
+| Einstellungen (unten) | Einstellungen · Spielersicht (Vorschau) | `#einstellungen`, `#spielersicht`, `#aenderungen` |
+
+- Ein Symbol führt zur zuletzt besuchten Seite des Bereichs. Alle alten Links gelten weiter.
+- Oben rechts auf jeder Seite: **Suche** (auch mit Strg+K bzw. ⌘K) über Seiten, Spieler, Übungen, Einheiten und Spiele, mit Pfeiltasten und Enter; und **„+ Neu“** (Übung, Trainingseinheit, Termin).
+- „Konto“ unten in der Leiste: Angemeldet als, Kalender abonnieren, Abmelden, Datenstand (gelber Punkt, wenn die Daten von fussball.de/FuPa älter als ein Tag sind).
+- Betreuer sehen nur die Bereiche und Reiter, die sie öffnen dürfen. Am Handy stehen die Bereiche oben in einer wischbaren Zeile.
+
 ### Spieltagsdossier als Reiter der Spielvorbereitung
 
 Die Spielvorbereitung hat die Reiter „Gegnervorbereitung“, „Aufstellung“ und „Dossier“. Der Reiter „Dossier“ zeigt das Spieltagsdossier (`/?dossier=1&tz=<Spiel>`) eingebettet, ohne eigenes Fenster und ohne eigene Kopfzeile, in drei Schritten: Daten von fussball.de laden, Folien ansehen und anpassen, abschließen und exportieren (PDF über die Druckansicht, PowerPoint).

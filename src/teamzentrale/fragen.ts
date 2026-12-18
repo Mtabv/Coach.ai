@@ -372,12 +372,10 @@ let eingebaut = false;
 export async function fragenPruefen() {
   const st = await fetch('/api/ki/status', { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})) as { fragen?: boolean };
   frei = !!st.fragen;
-  const NAV = global('NAV') as [string, string][] | undefined, R = global('R') as Record<string, () => string> | undefined;
-  if (!NAV || !R) return;
-  const i = NAV.findIndex(([k]) => k === 'ki');
-  let geaendert = location.hash === '#ki';
-  if (frei && i < 0) { const a = NAV.findIndex(([k]) => k === 'analytics'); NAV.splice(a < 0 ? NAV.length : a + 1, 0, ['ki', '11Plan KI']); geaendert = true; }
-  if (!frei && i >= 0) { NAV.splice(i, 1); geaendert = true; }
+  const R = global('R') as Record<string, () => string> | undefined;
+  if (!R) return;
+  // Kein eigener Menüpunkt mehr: Die KI öffnet sich über den ✨-Knopf auf jeder Seite (#ki geht weiterhin).
+  const geaendert = location.hash === '#ki';
   if (!frei && panelOffen) { panelOffen = false; panelZeichnen(); }
   if (frei) await listeLaden().catch(() => {});
   if (!eingebaut) {

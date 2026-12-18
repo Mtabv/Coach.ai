@@ -152,6 +152,8 @@ const BETREUER_SEITEN = ['kalender', 'kader', 'spieler', 'training', 'einheit', 
 
 export function betreuerAnpassen() {
   document.body.classList.add('betreuermodus');
+  // Die Symbolleiste zeigt Betreuern nur Bereiche und Reiter mit erlaubten Seiten.
+  (window as unknown as { BETREUER_SEITEN?: string[] }).BETREUER_SEITEN = BETREUER_SEITEN;
   const css = document.createElement('style');
   const nav = BETREUER_SEITEN.map((s) => `:not([href="#${s}"])`).join('');
   css.textContent = `
@@ -169,6 +171,7 @@ export function betreuerAnpassen() {
   const pruefen = () => { const h = location.hash.slice(1) || 'dashboard'; if (!BETREUER_SEITEN.includes(h)) location.hash = 'kalender'; };
   window.addEventListener('hashchange', pruefen);
   pruefen();
+  const r = (window as unknown as { render?: () => void }).render; if (typeof r === 'function') r();
 }
 
 // =====================================================================================================
