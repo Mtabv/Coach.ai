@@ -3,6 +3,7 @@
  * Jede Zeile und jede ganze Speicherung lässt sich zurückdrehen; der Server prüft, ob die Stelle
  * danach noch einmal geändert wurde, und fragt dann nach.
  */
+import { frage as frageDialog } from './dialog';
 type Obj = Record<string, unknown>;
 interface Zeile { id: number; gruppe: number; quelle: string; titel: string | null; am: string; text: string; zurueckAm: string | null; von: string | null; zurueckVon: string | null }
 
@@ -84,11 +85,11 @@ const CSS = `
 `;
 
 async function zurueck(body: Obj, frage: string) {
-  if (!confirm(frage)) return;
+  if (!(await frageDialog(frage, { ja: 'Zurückdrehen' }))) return;
   let r = await fetch('/api/aenderungen/rueckgaengig', { method: 'POST', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify(body) });
   let b = await r.json().catch(() => ({})) as { fehler?: string; konflikt?: boolean; anzahl?: number };
   if (r.status === 409 && b.konflikt) {
-    if (!confirm(`${b.fehler}\n\nTrotzdem auf den alten Stand zurücksetzen? Die spätere Änderung an dieser Stelle geht dann verloren.`)) return;
+    if (!(await frageDialog(`${b.fehler}\n\nTrotzdem auf den alten Stand zurücksetzen? Die spätere Änderung an dieser Stelle geht dann verloren.`, { ja: 'Trotzdem zurücksetzen', gefahr: true }))) return;
     r = await fetch('/api/aenderungen/rueckgaengig', { method: 'POST', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ ...body, trotzdem: true }) });
     b = await r.json().catch(() => ({}));
   }

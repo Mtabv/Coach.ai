@@ -6,6 +6,7 @@
  * Jede Frage wird mit Nachfragen gespeichert und lässt sich später wieder öffnen.
  */
 import { MIC_SVG, aufnahmeStarten, anhaengen, dauer, diktatMoeglich, inText, type Aufnahme } from '../sprache/aufnahme';
+import { frage } from './dialog';
 
 type Obj = Record<string, unknown>;
 interface Eintrag { frage: string; antwort: string; am: string; vorschlaege?: number[] }
@@ -255,7 +256,7 @@ function ereignisse() {
       try { aktiv = await anfrage<Gespraech>(`/api/ki/fragen/${b.dataset.fauf}`); fehler = ''; } catch (e) { fehler = (e as Error).message; }
       neuZeichnen(); nachUnten();
     } else if (b.dataset.fweg) {
-      if (!confirm('Diese Frage mit allen Antworten löschen?')) return;
+      if (!(await frage('Diese Frage mit allen Antworten löschen?', { ja: 'Löschen', gefahr: true }))) return;
       try { await anfrage(`/api/ki/fragen/${b.dataset.fweg}`, 'DELETE'); if (aktiv?.id === Number(b.dataset.fweg)) aktiv = null; await listeLaden(); } catch (e) { fehler = (e as Error).message; }
       neuZeichnen();
     } else if (b.dataset.fmic) await mikrofon();

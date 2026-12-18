@@ -6,6 +6,7 @@
  * (öffnet „Trainingseinheit zusammenstellen“ mit diesen Übungen; dort Prinzip und Training wählen und speichern).
  */
 import { ausschneiden, seiteLaden, skizzeFinden, type Rahmen } from './pdfSkizzen';
+import { frage, melden } from './dialog';
 
 export interface KiFeldInfo { key: string; label: string; hinweis?: string; optionen?: { wert: string; label: string }[] }
 interface Analyse {
@@ -235,7 +236,7 @@ function eingabe(ev: Event) {
   if (d.piEinheit !== undefined) { L.einheit = el.checked; zeichnen(); return; }
   if (d.piBild !== undefined && el.files?.[0]) {
     const i = +d.piBild;
-    void bildVerkleinern(el.files[0]).then((url) => { if (lage === L) { L.liste[i].bild = url; zeichnen(); } }).catch(() => alert('Das Bild konnte nicht gelesen werden.'));
+    void bildVerkleinern(el.files[0]).then((url) => { if (lage === L) { L.liste[i].bild = url; zeichnen(); } }).catch(() => void melden('Das Bild konnte nicht gelesen werden.'));
   }
 }
 
@@ -246,7 +247,7 @@ function klick(ev: Event) {
   const b = t.closest<HTMLElement>('button, [data-pi-reiter]');
   if (!b) return;
   const d = b.dataset;
-  if (d.piZu) { if (L.status !== 'fertig' || confirm('Import abbrechen? Es wird nichts übernommen.')) schliessen(); return; }
+  if (d.piZu) { if (L.status !== 'fertig') schliessen(); else void frage('Import abbrechen? Es wird nichts übernommen.', { ja: 'Abbrechen', nein: 'Weiter prüfen' }).then((ok) => { if (ok && lage === L) schliessen(); }); return; }
   if (d.piReiter !== undefined) { L.reiter = +d.piReiter; zeichnen(); return; }
   if (d.piBildweg !== undefined) { L.liste[+d.piBildweg].bild = null; zeichnen(); return; }
   if (d.piSeite !== undefined) { const e = L.liste[+d.piSeite], c = L.seiten.get(e.seite); if (c) { e.bild = ausschneiden(c, { x0: 0, y0: 0, x1: c.width, y1: c.height }); zeichnen(); } return; }
@@ -256,7 +257,7 @@ function klick(ev: Event) {
 function uebernehmen() {
   const L = lage!;
   const ex = g<Record<string, unknown>[]>('exercises'), exd = g<Record<string, string[]>>('EXD'), state = g<Record<string, unknown>>('state');
-  if (!Array.isArray(ex) || !exd || !state) { alert('Übungspool nicht gefunden. Bitte die Seite neu laden.'); return; }
+  if (!Array.isArray(ex) || !exd || !state) { void melden('Übungspool nicht gefunden. Bitte die Seite neu laden.'); return; }
   const imgs = (state.imgs && typeof state.imgs === 'object' ? state.imgs : (state.imgs = {})) as Record<string, string>;
   const artStd = (() => { const s = document.createElement('select'); s.innerHTML = L.artOpt; return s.options[0]?.value || s.options[0]?.text || 'Spielform'; })();
   const ids: string[] = [], basis = Date.now();

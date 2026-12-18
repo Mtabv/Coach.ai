@@ -7,6 +7,7 @@
  * - Trainer: alles, dazu „Spieler-Zugänge“ (persönliche Links) im Kader.
  */
 import { fragenPruefen } from './fragen';
+import { frage } from './dialog';
 
 type Obj = Record<string, unknown>;
 export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler'; pid: string | null; name: string }
@@ -205,14 +206,14 @@ function zugaengeKarte() {
   karte.addEventListener('click', async (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>('[data-zg],[data-zgsperren]'); if (!t) return;
     if (t.dataset.zg) {
-      if (zugaenge[t.dataset.zg]?.seit && !confirm('Neuen Link erzeugen? Der bisherige Link gilt dann nicht mehr.')) return;
+      if (zugaenge[t.dataset.zg]?.seit && !(await frage('Neuen Link erzeugen? Der bisherige Link gilt dann nicht mehr.', { ja: 'Neuer Link' }))) return;
       const r = await fetch('/api/spieler/links', { method: 'POST', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ pid: t.dataset.zg, name: t.dataset.zgname }) });
       const b = await r.json() as { link?: string; fehler?: string };
       if (!b.link) { hinweis(b.fehler || 'Link konnte nicht erzeugt werden.'); return; }
       neueLinks.set(t.dataset.zg, b.link);
       if (navigator.clipboard) void navigator.clipboard.writeText(b.link).catch(() => {});
     } else if (t.dataset.zgsperren) {
-      if (!confirm('Zugang sperren? Der Spieler kommt mit seinem Link nicht mehr hinein.')) return;
+      if (!(await frage('Zugang sperren? Der Spieler kommt mit seinem Link nicht mehr hinein.', { ja: 'Sperren', gefahr: true }))) return;
       await fetch(`/api/spieler/links/${encodeURIComponent(t.dataset.zgsperren)}`, { method: 'DELETE', headers: HEADERS, credentials: 'same-origin' });
       neueLinks.delete(t.dataset.zgsperren);
     }
@@ -279,14 +280,14 @@ function teamKarte() {
     }
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-tzrolle]'); if (!sel) return;
     const n = t.nutzer.find((x) => x.id === Number(sel.dataset.tzrolle));
-    if (!confirm(`${n?.name ?? 'Diese Person'} wird ${sel.value === 'trainer' ? 'Trainer und sieht dann alles' : 'Betreuer und sieht dann keine Noten, Gespräche und Spieltagsvorbereitung'}. Fortfahren?`)) { sel.value = istTrainerRolle(n?.role ?? '') ? 'trainer' : 'betreuer'; return; }
+    if (!(await frage(`${n?.name ?? 'Diese Person'} wird ${sel.value === 'trainer' ? 'Trainer und sieht dann alles' : 'Betreuer und sieht dann keine Noten, Gespräche und Spieltagsvorbereitung'}. Fortfahren?`, { ja: 'Rolle ändern' }))) { sel.value = istTrainerRolle(n?.role ?? '') ? 'trainer' : 'betreuer'; return; }
     if (await teamAnfrage(`/api/team/${sel.dataset.tzrolle}`, 'PATCH', { rolle: sel.value })) hinweis('Rolle geändert.');
     await neu();
   });
   karte.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-tzweg],[data-tzneu],[data-tzinvweg]'); if (!b) return;
     if (b.dataset.tzweg) {
-      if (!confirm(`Zugang von ${b.dataset.tzname} entfernen? Die Person wird sofort abgemeldet und kommt nicht mehr hinein. Ihre Einträge in Training, Kalender usw. bleiben erhalten.`)) return;
+      if (!(await frage(`Zugang von ${b.dataset.tzname} entfernen? Die Person wird sofort abgemeldet und kommt nicht mehr hinein. Ihre Einträge in Training, Kalender usw. bleiben erhalten.`, { ja: 'Entfernen', gefahr: true }))) return;
       if (await teamAnfrage(`/api/team/${b.dataset.tzweg}`, 'DELETE')) hinweis('Zugang entfernt.');
     } else if (b.dataset.tzneu) {
       const r = await fetch('/api/einladungen', { method: 'POST', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ rolle: b.dataset.tzneu }) });
@@ -295,7 +296,7 @@ function teamKarte() {
       neueEinladung = d.link;
       if (navigator.clipboard) void navigator.clipboard.writeText(d.link).catch(() => {});
     } else if (b.dataset.tzinvweg) {
-      if (!confirm('Einladung zurückziehen? Der Link funktioniert dann nicht mehr.')) return;
+      if (!(await frage('Einladung zurückziehen? Der Link funktioniert dann nicht mehr.', { ja: 'Zurückziehen', gefahr: true }))) return;
       await teamAnfrage(`/api/einladungen/offen/${b.dataset.tzinvweg}`, 'DELETE');
     }
     await neu();
@@ -365,7 +366,7 @@ export async function dossierPdfStarten() {
   document.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pdfweg]'); if (!b) return;
     const feld = b.closest<HTMLElement>('.dossier-pdf')!;
-    if (!confirm('Freigabe zurücknehmen? Die Spieler sehen das Dossier dann nicht mehr.')) return;
+    if (!(await frage('Freigabe zurücknehmen? Die Spieler sehen das Dossier dann nicht mehr.', { ja: 'Zurücknehmen' }))) return;
     await fetch(`/api/dossier-pdf/${encodeURIComponent(feld.dataset.gid!)}`, { method: 'DELETE', headers: HEADERS, credentials: 'same-origin' });
     await pdfsLaden(); pdfFelder();
   });
@@ -396,7 +397,7 @@ async function kalenderFenster(neu = false) {
     const t = e.target as HTMLElement;
     if (t === f || t.closest('[data-kalzu]')) f.remove();
     else if (t.closest('[data-kalkopie]')) { const i = f.querySelector<HTMLInputElement>('#kalabo-link')!; i.select(); void navigator.clipboard?.writeText(i.value).then(() => hinweis('Link kopiert.'), () => {}); }
-    else if (t.closest('[data-kalneu]') && confirm('Neuen Link erzeugen? Kalender, die den alten Link abonniert haben, bekommen dann keine Termine mehr.')) void kalenderFenster(true);
+    else if (t.closest('[data-kalneu]') && await frage('Neuen Link erzeugen? Kalender, die den alten Link abonniert haben, bekommen dann keine Termine mehr.', { ja: 'Neuer Link' })) void kalenderFenster(true);
   });
 }
 
