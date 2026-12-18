@@ -4,6 +4,8 @@
  * Änderungen und Nachrichten an Spieler schlägt die KI nur vor: Sie erscheinen als Karte mit Vorschau,
  * ausgeführt wird erst nach Klick – bei Datenänderungen immer mit der Entscheidung, ob das Team eine Nachricht bekommt.
  * Jede Frage wird mit Nachfragen gespeichert und lässt sich später wieder öffnen.
+ * Zusätzlich auf jeder Seite: der ✨-Knopf unten rechts öffnet dasselbe Gespräch in einem Seitenfenster rechts.
+ * Die KI sieht dabei immer alle Daten von 11Plan, egal auf welcher Seite man sie öffnet.
  */
 import { MIC_SVG, aufnahmeStarten, anhaengen, dauer, diktatMoeglich, inText, type Aufnahme } from '../sprache/aufnahme';
 import { frage } from './dialog';
@@ -17,7 +19,12 @@ interface Kurz { id: number; titel: string; am: string }
 const global = (n: string): unknown => { try { return (0, eval)(n); } catch { return undefined; } };
 const HEADERS = { 'Content-Type': 'application/json', 'X-CoachAI': '1' };
 const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-const neuZeichnen = () => { const r = global('render'); if (typeof r === 'function') r(); };
+const seiteNeu = () => { const r = global('render'); if (typeof r === 'function') r(); };
+/** Bereich #ki und (falls offen) das Seitenfenster neu zeichnen. */
+const neuZeichnen = () => { if (location.hash === '#ki') seiteNeu(); panelZeichnen(); };
+/** Eingabefeld im Bereich, in dem zuletzt geklickt oder getippt wurde (Seite oder Seitenfenster). */
+let box: HTMLElement | null = null;
+const textFeld = () => (box?.isConnected ? box : document.querySelector<HTMLElement>('.fr-box'))?.querySelector<HTMLTextAreaElement>('.fr-text') ?? null;
 
 const BEISPIELE = [
   'Wie oft war Luis dieses Jahr freitags beim Training und wie oft nicht?',
@@ -146,42 +153,115 @@ function karte(v: VS): string {
     ${vsFehler[v.id] ? `<div class="fr-fehler" role="alert">${esc(vsFehler[v.id])}</div>` : ''}${knoepfe ? `<div class="fr-vs-knoepfe">${knoepfe}</div>` : ''}</div>`;
 }
 
-function nachUnten() { requestAnimationFrame(() => { const c = document.querySelector('.fr-verlauf'); if (c) c.scrollTop = c.scrollHeight; }); }
+function nachUnten() { requestAnimationFrame(() => { document.querySelectorAll<HTMLElement>('.fr-verlauf').forEach((c) => { c.scrollTop = c.scrollHeight; }); }); }
 
 // ---------------------------------------------------------------- Ansicht
 
 const datum = (iso: string) => { const d = new Date(iso.includes('T') ? iso : `${iso.replace(' ', 'T')}Z`); return isNaN(+d) ? '' : `${d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`; };
 
-function ansicht(): string {
-  if (!frei) return '<div class="head"><div><h1>11Plan KI</h1><p>Für dein Konto nicht freigeschaltet. Das geht unter Einstellungen › Mannschaft › Team &amp; Zugänge.</p></div></div>';
+function chat(): string {
   const verlauf = aktiv?.verlauf ?? [];
   const mic = diktatMoeglich()
     ? `<button class="btn ghost fr-mic${aufnahme ? ' rec' : ''}" data-fmic="1" title="${aufnahme ? 'Aufnahme beenden' : 'Frage diktieren'}" aria-label="${aufnahme ? 'Aufnahme beenden' : 'Frage diktieren'}" ${wandelt ? 'disabled' : ''}>${aufnahme ? `⏹ <span data-fuhr>${dauer(Date.now() - aufnahme.start)}</span>` : wandelt ? '…' : MIC_SVG}</button>`
     : '';
-  return `<div class="head"><div><h1>11Plan KI</h1><p>Auswerten, Daten ändern, Nachrichten an Spieler schicken. Geändert oder verschickt wird erst, wenn du einen Vorschlag bestätigst.</p></div>
-    <div class="row"><button class="btn ghost" data-fneu="1">+ Neue Frage</button></div></div>
-  <div class="fr-raster">
-    <section class="card fr-chat">
-      <div class="fr-verlauf">
+  return `<div class="fr-verlauf">
         ${!verlauf.length && !wartet ? `<div class="fr-leer"><p class="sub">Zum Beispiel:</p><div class="fr-bsp">${BEISPIELE.map((b) => `<button class="btn ghost small" data-fbsp="${esc(b)}">${esc(b)}</button>`).join('')}</div></div>` : ''}
         ${verlauf.map((e) => `<div class="fr-frage">${esc(e.frage)}</div><div class="fr-antwort">${markdown(e.antwort)}</div>${(e.vorschlaege ?? []).map((id) => aktiv?.vorschlaege?.[id]).filter((v): v is VS => !!v).map(karte).join('')}`).join('')}
         ${wartet ? `<div class="fr-frage">${esc(wartet)}</div><div class="fr-antwort fr-laedt"><span class="fr-punkte"><i></i><i></i><i></i></span> Ich schaue in eure Daten …</div>` : ''}
         ${fehler ? `<div class="fr-fehler" role="alert">${esc(fehler)}</div>` : ''}
       </div>
       <form class="fr-eingabe" data-fform="1">
-        <textarea id="fr-text" rows="2" placeholder="${verlauf.length ? 'Nachfrage oder nächster Auftrag …' : 'Frage oder Auftrag eingeben oder diktieren …'}" aria-label="Frage">${esc(entwurf)}</textarea>
+        <textarea class="fr-text" rows="2" placeholder="${verlauf.length ? 'Nachfrage oder nächster Auftrag …' : 'Frage oder Auftrag eingeben oder diktieren …'}" aria-label="Frage">${esc(entwurf)}</textarea>
         <div class="fr-knoepfe">${mic}<button class="btn" type="submit" ${wartet ? 'disabled' : ''}>Fragen</button></div>
       </form>
-      <p class="note">Antworten beruhen auf den Einträgen in 11Plan. „Dabei“ heißt: keine Absage eingetragen. Wichtige Zahlen bitte kurz gegenprüfen. Ausgeführte Änderungen lassen sich unter Einstellungen › Änderungen zurückdrehen.</p>
-    </section>
-    <aside class="card fr-liste">
-      <h3>Verlauf</h3>
-      ${liste.length ? liste.map((f) => `<div class="fr-item${aktiv?.id === f.id ? ' on' : ''}"><button class="fr-auf" data-fauf="${f.id}"><span>${esc(f.titel)}</span><small>${datum(f.am)}</small></button><button class="ib" data-fweg="${f.id}" title="Löschen" aria-label="Frage löschen">✕</button></div>`).join('') : '<p class="note">Noch keine. Jede Frage wird hier automatisch gespeichert.</p>'}
-    </aside>
-  </div>`;
+      <p class="note">Antworten beruhen auf den Einträgen in 11Plan. „Dabei“ heißt: keine Absage eingetragen. Wichtige Zahlen bitte kurz gegenprüfen. Ausgeführte Änderungen lassen sich unter Einstellungen › Änderungen zurückdrehen.</p>`;
+}
+
+function verlaufListe(): string {
+  return liste.length ? liste.map((f) => `<div class="fr-item${aktiv?.id === f.id ? ' on' : ''}"><button class="fr-auf" data-fauf="${f.id}"><span>${esc(f.titel)}</span><small>${datum(f.am)}</small></button><button class="ib" data-fweg="${f.id}" title="Löschen" aria-label="Frage löschen">✕</button></div>`).join('') : '<p class="note">Noch keine. Jede Frage wird hier automatisch gespeichert.</p>';
+}
+
+function ansicht(): string {
+  if (!frei) return '<div class="head"><div><h1>11Plan KI</h1><p>Für dein Konto nicht freigeschaltet. Das geht unter Einstellungen › Mannschaft › Team &amp; Zugänge.</p></div></div>';
+  return `<div class="fr-box"><div class="head"><div><h1>11Plan KI</h1><p>Auswerten, Daten ändern, Nachrichten an Spieler schicken. Geändert oder verschickt wird erst, wenn du einen Vorschlag bestätigst. Tipp: Über den ✨-Knopf unten rechts geht das auch von jeder anderen Seite aus.</p></div>
+    <div class="row"><button class="btn ghost" data-fneu="1">+ Neue Frage</button></div></div>
+  <div class="fr-raster">
+    <section class="card fr-chat">${chat()}</section>
+    <aside class="card fr-liste"><h3>Verlauf</h3>${verlaufListe()}</aside>
+  </div></div>`;
+}
+
+// ---------------------------------------------------------------- Seitenfenster (✨ auf jeder Seite)
+
+let panelOffen = false, panelVerlauf = false;
+let knopf: HTMLButtonElement | null = null, panel: HTMLElement | null = null;
+
+function panelZeichnen() {
+  if (!panel) return;
+  if (!panelOffen || !frei) { panel.classList.remove('offen'); panel.setAttribute('aria-hidden', 'true'); panel.innerHTML = ''; return; }
+  panel.classList.add('offen'); panel.removeAttribute('aria-hidden');
+  panel.innerHTML = `<div class="fr-box fr-pbox">
+    <div class="fr-pkopf"><b>✨ 11Plan KI</b><span class="fr-pk">
+      <button class="btn ghost small" data-fneu="1">+ Neu</button>
+      <button class="ib fr-pzu" data-fzu="1" title="Schließen (Esc)" aria-label="KI-Fenster schließen">✕</button></span></div>
+    <p class="note fr-phinweis">Fragen, Änderungen, Nachrichten – die KI sieht dabei alle Daten von 11Plan, nicht nur diese Seite.</p>
+    <details class="fr-pverlauf" ${panelVerlauf ? 'open' : ''}><summary>Verlauf${liste.length ? ` (${liste.length})` : ''}</summary><div class="fr-pliste">${verlaufListe()}</div></details>
+    <div class="fr-pchat">${chat()}</div></div>`;
+}
+
+function panelSchalten(auf = !panelOffen) {
+  panelOffen = auf && frei;
+  panelZeichnen();
+  knopf?.setAttribute('aria-expanded', String(panelOffen));
+  if (panelOffen) { nachUnten(); requestAnimationFrame(() => { box = panel; textFeld()?.focus(); }); } else knopf?.focus();
+}
+
+function knopfZeigen() {
+  if (!knopf) return;
+  const sichtbar = frei && location.hash !== '#ki';
+  knopf.hidden = !sichtbar;
+  document.body.classList.toggle('fr-mitknopf', sichtbar);
+  if (!sichtbar && panelOffen) { panelOffen = false; panelZeichnen(); }
+}
+
+function panelEinbauen() {
+  if (knopf) return;
+  knopf = document.createElement('button');
+  knopf.type = 'button'; knopf.className = 'fr-knopf'; knopf.innerHTML = '<span aria-hidden="true">✨</span><span class="fr-klabel">11Plan KI</span>';
+  knopf.title = '11Plan KI fragen – von jeder Seite aus'; knopf.setAttribute('aria-label', '11Plan KI öffnen'); knopf.setAttribute('aria-expanded', 'false');
+  knopf.addEventListener('click', (e) => { e.stopPropagation(); panelSchalten(); });
+  panel = document.createElement('aside');
+  panel.className = 'fr-panel'; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', '11Plan KI'); panel.setAttribute('aria-hidden', 'true');
+  panel.addEventListener('toggle', (e) => { if ((e.target as HTMLElement).classList.contains('fr-pverlauf')) panelVerlauf = (e.target as HTMLDetailsElement).open; }, true);
+  document.body.append(knopf, panel);
+  window.addEventListener('hashchange', knopfZeigen);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && panelOffen && !document.querySelector('.dlg-hg') && !aufnahme) { e.preventDefault(); panelSchalten(false); }
+  });
 }
 
 const CSS = `
+  .fr-knopf { position: fixed; right: 20px; bottom: 20px; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px 0 14px; border-radius: 24px; border: 0; cursor: pointer;
+    background: var(--accent); color: #fff; font: 600 15px var(--body, inherit); box-shadow: 0 6px 18px rgba(0,0,0,.22); }
+  .fr-knopf span:first-child { font-size: 20px; line-height: 1; }
+  .fr-knopf:hover { filter: brightness(1.08); } .fr-knopf:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
+  .fr-knopf[aria-expanded="true"] { display: none; }
+  body.fr-mitknopf .flash.toast { bottom: 80px; }
+  .fr-panel { position: fixed; top: 0; right: 0; z-index: 1200; height: 100vh; height: 100dvh; width: min(460px, 100vw); box-sizing: border-box; background: var(--panel); color: var(--ink);
+    border-left: 1px solid var(--line); box-shadow: -12px 0 32px rgba(0,0,0,.18); transform: translateX(105%); transition: transform .22s ease; visibility: hidden; }
+  .fr-panel.offen { transform: none; visibility: visible; }
+  .fr-pbox { display: flex; flex-direction: column; height: 100%; padding: 14px 16px; gap: 8px; box-sizing: border-box; }
+  .fr-pkopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; } .fr-pkopf b { font-family: var(--display, inherit); font-size: 20px; }
+  .fr-pk { display: inline-flex; gap: 6px; align-items: center; } .fr-pzu { font-size: 18px; background: none; border: 0; cursor: pointer; color: inherit; padding: 4px 6px; }
+  .fr-phinweis { margin: 0; font-size: 13px; }
+  .fr-pverlauf summary { cursor: pointer; font-size: 14px; color: var(--muted); } .fr-pliste { max-height: 30vh; overflow-y: auto; margin-top: 4px; }
+  .fr-pchat { display: flex; flex-direction: column; gap: 10px; flex: 1; min-height: 0; }
+  .fr-pchat .fr-verlauf { flex: 1; max-height: none; min-height: 0; align-content: start; }
+  .fr-pchat .fr-eingabe { grid-template-columns: 1fr; } .fr-pchat .fr-knoepfe { justify-content: flex-end; }
+  .fr-pchat > .note { margin: 0; font-size: 12px; }
+  .fr-pchat .fr-frage { max-width: 92%; }
+  @media (prefers-reduced-motion: reduce) { .fr-panel { transition: none; } }
+  @media (max-width: 720px) { .fr-knopf { right: 14px; bottom: 14px; padding: 0 14px; } .fr-klabel { display: none; } .fr-panel { border-left: 0; } }
   .fr-raster { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; margin-top: 14px; align-items: start; }
   .fr-chat { gap: 12px; }
   .fr-verlauf { display: grid; gap: 10px; max-height: calc(100vh - 330px); min-height: 220px; overflow-y: auto; padding-right: 4px; }
@@ -234,7 +314,7 @@ async function mikrofon() {
     catch (e) { fehler = `Diktat: ${(e as Error).message}`; }
     finally { wandelt = false; }
     neuZeichnen();
-    const t = document.getElementById('fr-text') as HTMLTextAreaElement | null; t?.focus();
+    textFeld()?.focus();
     return;
   }
   try {
@@ -246,14 +326,17 @@ async function mikrofon() {
 
 function ereignisse() {
   document.addEventListener('click', async (ev) => {
-    if (location.hash !== '#ki') return;
-    const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-fneu],[data-fbsp],[data-fauf],[data-fweg],[data-fmic],[data-vsaus],[data-vsweg]');
+    const hier = (ev.target as HTMLElement).closest<HTMLElement>('.fr-box');
+    if (!hier) return;
+    const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-fneu],[data-fbsp],[data-fauf],[data-fweg],[data-fmic],[data-vsaus],[data-vsweg],[data-fzu]');
     if (!b) return;
     ev.preventDefault();
-    if (b.dataset.fneu) { aktiv = null; entwurf = ''; fehler = ''; neuZeichnen(); document.getElementById('fr-text')?.focus(); }
-    else if (b.dataset.fbsp) { entwurf = b.dataset.fbsp; neuZeichnen(); const t = document.getElementById('fr-text') as HTMLTextAreaElement | null; t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }
+    box = hier.closest<HTMLElement>('.fr-panel') ?? null;
+    if (b.dataset.fzu) { panelSchalten(false); return; }
+    if (b.dataset.fneu) { aktiv = null; entwurf = ''; fehler = ''; neuZeichnen(); textFeld()?.focus(); }
+    else if (b.dataset.fbsp) { entwurf = b.dataset.fbsp; neuZeichnen(); const t = textFeld(); t?.focus(); t?.setSelectionRange(t.value.length, t.value.length); }
     else if (b.dataset.fauf) {
-      try { aktiv = await anfrage<Gespraech>(`/api/ki/fragen/${b.dataset.fauf}`); fehler = ''; } catch (e) { fehler = (e as Error).message; }
+      try { aktiv = await anfrage<Gespraech>(`/api/ki/fragen/${b.dataset.fauf}`); fehler = ''; panelVerlauf = false; } catch (e) { fehler = (e as Error).message; }
       neuZeichnen(); nachUnten();
     } else if (b.dataset.fweg) {
       if (!(await frage('Diese Frage mit allen Antworten löschen?', { ja: 'Löschen', gefahr: true }))) return;
@@ -264,19 +347,20 @@ function ereignisse() {
     else if (b.dataset.vsweg) await verwerfen(Number(b.dataset.vsweg));
   });
   document.addEventListener('submit', (ev) => {
-    const f = (ev.target as HTMLElement).closest('[data-fform]'); if (!f) return;
+    const f = (ev.target as HTMLElement).closest<HTMLElement>('[data-fform]'); if (!f) return;
     ev.preventDefault();
-    void senden((document.getElementById('fr-text') as HTMLTextAreaElement | null)?.value ?? entwurf);
+    box = f.closest<HTMLElement>('.fr-panel');
+    void senden(f.querySelector<HTMLTextAreaElement>('.fr-text')?.value ?? entwurf);
   });
   document.addEventListener('input', (ev) => {
     const t = ev.target as HTMLElement;
-    if (t.id === 'fr-text') entwurf = (t as HTMLTextAreaElement).value;
+    if (t.classList.contains('fr-text')) entwurf = (t as HTMLTextAreaElement).value;
     else if (t.dataset.vstext) vsTexte[t.dataset.vstext] = (t as HTMLTextAreaElement).value;
   });
   // Enter schickt ab, Umschalt+Enter macht eine neue Zeile
   document.addEventListener('keydown', (ev) => {
     const t = ev.target as HTMLElement;
-    if (t.id === 'fr-text' && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); void senden((t as HTMLTextAreaElement).value); }
+    if (t.classList?.contains('fr-text') && ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); void senden((t as HTMLTextAreaElement).value); }
   });
 }
 
@@ -294,12 +378,15 @@ export async function fragenPruefen() {
   let geaendert = location.hash === '#ki';
   if (frei && i < 0) { const a = NAV.findIndex(([k]) => k === 'analytics'); NAV.splice(a < 0 ? NAV.length : a + 1, 0, ['ki', '11Plan KI']); geaendert = true; }
   if (!frei && i >= 0) { NAV.splice(i, 1); geaendert = true; }
+  if (!frei && panelOffen) { panelOffen = false; panelZeichnen(); }
   if (frei) await listeLaden().catch(() => {});
   if (!eingebaut) {
     eingebaut = true;
     R.ki = ansicht;
     const css = document.createElement('style'); css.textContent = CSS; document.head.appendChild(css);
     ereignisse();
+    panelEinbauen();
   }
-  if (geaendert) neuZeichnen();
+  knopfZeigen();
+  if (geaendert) seiteNeu();
 }
