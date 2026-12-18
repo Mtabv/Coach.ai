@@ -17,7 +17,7 @@ COPY --from=bau /app/node_modules/web-push/package.json /tmp/webpush.json
 RUN node -e "const a=require('/tmp/sdk.json').version, w=require('/tmp/webpush.json').version; require('fs').writeFileSync('package.json', JSON.stringify({type:'module',dependencies:{'@anthropic-ai/sdk':a,'web-push':w}}))" \
  && npm install --omit=dev --no-audit --no-fund && rm /tmp/sdk.json /tmp/webpush.json
 # Poppler (pdfinfo, pdftoppm): zeichnet PDF-Seiten als Bilder für den Übungs-Import aus PDFs.
-RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils libreoffice-writer-nogui fonts-liberation2 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
 RUN mkdir -p /daten && chown node:node /daten
 USER node
 EXPOSE 3000

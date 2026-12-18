@@ -1,5 +1,7 @@
 /**
- * Import aus PDF: Ein PDF (eine Übung oder eine ganze Trainingseinheit) wird von der KI gelesen.
+ * Import aus Datei: Ein PDF, ein Word-Dokument (.docx, .doc, .odt, .rtf) oder ein oder mehrere Fotos/Bilder
+ * (eine Übung oder eine ganze Trainingseinheit) werden von der KI gelesen. Die Dateiart wird automatisch erkannt:
+ * Word wandelt der Server in ein PDF um, Fotos verkleinert der Browser und schickt sie direkt.
  * Fenster mit Reitern: „Übersicht“ (alle erkannten Übungen mit Haken, optional als Trainingseinheit zusammenfassen)
  * und ein Reiter je Übung zum Prüfen und Ändern. Die Skizzen schneidet der Browser aus den gezeichneten Seiten aus.
  * Gespeichert wird erst mit „Übernehmen“: Übungen einzeln in den Übungspool, auf Wunsch dazu die Einheit
@@ -22,7 +24,27 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&
 /** Textfelder je Übung, in der Reihenfolge der Maske „Übung erfassen“. */
 const TEXTE: [string, string, number][] = [['aufbau', 'Aufbau', 4], ['ablauf', 'Ablauf', 5], ['ziel', 'Ziel', 2], ['coaching', 'Coaching-Schwerpunkte', 4], ['variationen', 'Variationen', 3]];
 
+/** Welche Art von Datei? Nach Typ und Endung. */
+export type DateiArt = 'pdf' | 'word' | 'bild' | null;
+const BILD_ENDUNG = /\.(jpe?g|png|gif|webp|bmp|heic|heif|avif)$/i, WORD_ENDUNG = /\.(docx|doc|odt|rtf)$/i;
+export function dateiArt(f: File): DateiArt {
+  if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return 'pdf';
+  if (WORD_ENDUNG.test(f.name) || /msword|wordprocessingml|opendocument\.text|rtf/.test(f.type)) return 'word';
+  if (f.type.startsWith('image/') || BILD_ENDUNG.test(f.name)) return 'bild';
+  return null;
+}
+/** Prüft eine Auswahl von Dateien. Liefert die Art oder eine verständliche Meldung. */
+export function auswahlPruefen(dateien: File[]): { art: 'pdf' | 'word' | 'bild' } | { fehler: string } {
+  if (!dateien.length) return { fehler: 'Keine Datei ausgewählt.' };
+  const arten = dateien.map(dateiArt);
+  if (arten.includes(null)) return { fehler: `„${dateien[arten.indexOf(null)].name}“ wird nicht unterstützt. Möglich sind PDF, Word (.docx, .doc, .odt, .rtf) und Bilder (JPEG, PNG, Handyfotos).` };
+  if (arten.every((a) => a === 'bild')) return dateien.length > 20 ? { fehler: 'Bitte höchstens 20 Bilder auf einmal.' } : { art: 'bild' };
+  if (dateien.length > 1) return { fehler: 'PDF- und Word-Dateien bitte einzeln hochladen. Mehrere Dateien auf einmal gehen nur bei Fotos und Bildern.' };
+  return { art: arten[0] as 'pdf' | 'word' };
+}
+
 let lage: {
+  art: 'pdf' | 'word' | 'bild';
   datei: string; status: 'lesen' | 'fertig' | 'fehler'; text: string; thema: string; liste: Eintrag[];
   reiter: number; einheit: boolean; hinweis?: string; einheitName: string; prOpt: string; artOpt: string; phOpt: string; seiten: Map<number, HTMLCanvasElement>;
 } | null = null;
@@ -90,14 +112,17 @@ function bildVerkleinern(f: File, max = 1600): Promise<string> {
   });
 }
 
-/** Import starten: Fenster öffnen, PDF an die KI schicken, Skizzen ausschneiden. */
-export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], optionen: { prinzip: string; art: string; spielphase?: string }) {
+/** Import starten: Fenster öffnen, Datei(en) an die KI schicken, Skizzen ausschneiden. */
+export async function pdfImportOeffnen(auswahl: File | File[], felder: KiFeldInfo[], optionen: { prinzip: string; art: string; spielphase?: string }) {
+  const dateien = Array.isArray(auswahl) ? auswahl : [auswahl], p = auswahlPruefen(dateien);
+  if ('fehler' in p) { void melden(p.fehler); return; }
+  const art = p.art, datei = dateien[0], wort = art === 'bild' ? (dateien.length > 1 ? 'die Bilder' : 'das Bild') : art === 'word' ? 'das Dokument' : 'das PDF';
   stil();
-  lage = { datei: datei.name, status: 'lesen', text: 'Das PDF wird gelesen …', thema: '', liste: [], reiter: -1, einheit: false, einheitName: '', prOpt: optionen.prinzip, artOpt: optionen.art, phOpt: optionen.spielphase || '<option value="">ohne Spielphase</option>', seiten: new Map() };
+  lage = { art, datei: dateien.length > 1 ? `${dateien.length} Bilder` : datei.name, status: 'lesen', text: `${wort[0].toUpperCase()}${wort.slice(1)} wird gelesen …`, thema: '', liste: [], reiter: -1, einheit: false, einheitName: '', prOpt: optionen.prinzip, artOpt: optionen.art, phOpt: optionen.spielphase || '<option value="">ohne Spielphase</option>', seiten: new Map() };
   fenster?.remove();
   fenster = document.createElement('div');
   fenster.className = 'pi-hg';
-  fenster.innerHTML = '<div class="pi" role="dialog" aria-modal="true" aria-label="Übungen aus PDF übernehmen"></div>';
+  fenster.innerHTML = '<div class="pi" role="dialog" aria-modal="true" aria-label="Übungen aus Datei übernehmen"></div>';
   document.body.appendChild(fenster);
   fenster.addEventListener('click', klick);
   fenster.addEventListener('input', eingabe);
@@ -105,22 +130,35 @@ export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], option
   zeichnen();
   const meine = lage;
   try {
-    if (datei.size > 18 * 1024 * 1024) throw new Error('Das PDF ist zu groß (höchstens 18 MB).');
-    const daten = await datei.arrayBuffer();
-    meine.text = 'Die KI liest das PDF und erkennt die Übungen … Bei mehreren Übungen kann das bis zu einer Minute dauern.'; zeichnen();
+    let inhalt: Record<string, unknown>;
+    if (art === 'bild') {
+      // Fotos im Browser verkleinern (lange Seite höchstens 2000 Pixel, JPEG) und direkt schicken.
+      const bilder: string[] = [];
+      for (const f of dateien) {
+        const url = await bildVerkleinern(f, 2000).catch(() => { throw new Error(`„${f.name}“ konnte nicht gelesen werden.${/\.hei[cf]$/i.test(f.name) ? ' HEIC-Fotos bitte als JPEG speichern (am iPhone: Einstellungen › Kamera › Formate › „Maximale Kompatibilität“).' : ''}`); });
+        bilder.push(url.split(',')[1]);
+      }
+      if (bilder.reduce((n, x) => n + x.length, 0) > 22 * 1024 * 1024) throw new Error('Die Bilder sind zusammen zu groß. Bitte weniger auf einmal.');
+      inhalt = { bilder };
+    } else {
+      if (datei.size > 18 * 1024 * 1024) throw new Error(`${art === 'word' ? 'Das Dokument' : 'Das PDF'} ist zu groß (höchstens 18 MB).`);
+      const b64 = alsBase64(await datei.arrayBuffer());
+      inhalt = art === 'word' ? { word: b64, endung: datei.name.split('.').pop()?.toLowerCase() ?? '' } : { pdf: b64 };
+    }
+    meine.text = `Die KI liest ${wort} und erkennt die Übungen … Bei mehreren Übungen kann das bis zu einer Minute dauern.`; zeichnen();
     const r = await fetch('/api/ki/pdf-analyse', {
       method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CoachAI': '1' },
-      body: JSON.stringify({ pdf: alsBase64(daten), felder }),
+      body: JSON.stringify({ ...inhalt, felder }),
     });
     const b = await r.json().catch(() => ({})) as Partial<Analyse> & { fehler?: string };
     if (!r.ok || !Array.isArray(b.uebungen)) throw new Error(b.fehler || 'Die KI ist gerade nicht erreichbar. Bitte später erneut.');
     if (lage !== meine) return;
-    if (!b.uebungen.length) throw new Error('Im PDF wurde keine Übung erkannt.');
+    if (!b.uebungen.length) throw new Error(`${art === 'bild' ? (dateien.length > 1 ? 'Auf den Bildern' : 'Auf dem Bild') : art === 'word' ? 'Im Dokument' : 'Im PDF'} wurde keine Übung erkannt.`);
     meine.thema = b.thema || '';
-    meine.einheitName = b.thema || datei.name.replace(/\.pdf$/i, '');
+    meine.einheitName = b.thema || (dateien.length > 1 ? '' : datei.name.replace(/\.[a-z0-9]{2,5}$/i, ''));
     meine.einheit = b.uebungen.length > 1;
     meine.liste = b.uebungen.map((u) => ({ an: true, phase: u.phase, f: { ...u.felder }, bild: null, seite: u.skizze?.seite || u.seite || 0 }));
-    meine.text = 'Skizzen werden aus dem PDF ausgeschnitten …'; zeichnen();
+    meine.text = 'Skizzen werden ausgeschnitten …'; zeichnen();
     const seiten = b.seiten ?? {};
     for (const [i, u] of b.uebungen.entries()) {
       const nr = u.skizze?.seite || 0, url = seiten[nr];
@@ -135,7 +173,7 @@ export async function pdfImportOeffnen(datei: File, felder: KiFeldInfo[], option
     }
     if (!meine.liste.some((e) => e.bild)) {
       meine.hinweis = b.seitenFehler ? `${b.seitenFehler} Skizzen bitte als eigenes Bild hinzufügen.`
-        : 'Es wurden keine Skizzen gefunden. Im Reiter der Übung kannst du „Ganze Seite nehmen“ oder ein eigenes Bild wählen.';
+        : `Es wurden keine Skizzen gefunden. Im Reiter der Übung kannst du ${art === 'bild' ? '„Ganzes Bild nehmen“' : '„Ganze Seite nehmen“'} oder ein eigenes Bild wählen.`;
     }
     meine.status = 'fertig';
     meine.reiter = meine.liste.length === 1 ? 0 : -1;
@@ -177,7 +215,7 @@ function uebungsReiter(i: number): string {
   const e = lage!.liste[i], f = e.f;
   const ein = (k: string, label: string, typ = 'text') => `<label>${label}<input class="f" type="${typ}" data-pi-feld="${k}" value="${esc(typ === 'number' ? (/\d+/.exec(f[k] || '')?.[0] ?? '20') : f[k] || '')}"${typ === 'number' ? ' min="5" step="5"' : ''}></label>`;
   return `<div class="pi-form">
-    <label class="pi-haken" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-pi-an="${i}" ${e.an ? 'checked' : ''} style="width:20px;height:20px"> Diese Übung übernehmen${e.phase ? ` <span class="note">(${esc(e.phase)}${e.seite ? `, Seite ${e.seite}` : ''})</span>` : ''}</label>
+    <label class="pi-haken" style="display:flex;gap:10px;align-items:center"><input type="checkbox" data-pi-an="${i}" ${e.an ? 'checked' : ''} style="width:20px;height:20px"> Diese Übung übernehmen${e.phase ? ` <span class="note">(${esc(e.phase)}${e.seite ? `, ${lage!.art === 'bild' ? 'Bild' : 'Seite'} ${e.seite}` : ''})</span>` : ''}</label>
     <div class="pi-g3">${ein('name', 'Name *')}
       <label>Spielphase<select class="f" data-pi-feld="spielphase">${optionenMit(lage!.phOpt, f.spielphase || '')}</select></label>
       <label>Prinzip (optional)<select class="f" data-pi-feld="prinzip">${optionenMit(lage!.prOpt, f.prinzip || '')}</select></label>
@@ -187,7 +225,7 @@ function uebungsReiter(i: number): string {
       <div style="display:grid;gap:10px">${TEXTE.slice(0, 3).map(([k, l, z]) => `<label>${l}<textarea class="f" rows="${z}" data-pi-feld="${k}">${esc(f[k] || '')}</textarea></label>`).join('')}</div>
       <div class="pi-bild"><span style="font-size:13px">Skizze</span>${e.bild ? `<img src="${e.bild}" alt="Skizze">` : '<p class="note">Keine Skizze erkannt.</p>'}
         <div class="row">${e.bild ? `<button class="btn ghost small" data-pi-bildweg="${i}">Entfernen</button>` : ''}
-          ${e.seite && lage!.seiten.has(e.seite) ? `<button class="btn ghost small" data-pi-seite="${i}">Ganze Seite ${e.seite} nehmen</button>` : ''}
+          ${e.seite && lage!.seiten.has(e.seite) ? `<button class="btn ghost small" data-pi-seite="${i}">${lage!.art === 'bild' ? (/^\d+ Bilder$/.test(lage!.datei) ? `Ganzes Bild ${e.seite} nehmen` : 'Ganzes Bild nehmen') : `Ganze Seite ${e.seite} nehmen`}</button>` : ''}
           <label class="btn ghost small" style="cursor:pointer">Eigenes Bild<input type="file" accept="image/*" hidden data-pi-bild="${i}"></label></div></div>
     </div>
     <div class="pi-g2">${TEXTE.slice(3).map(([k, l, z]) => `<label>${l}<textarea class="f" rows="${z}" data-pi-feld="${k}">${esc(f[k] || '')}</textarea></label>`).join('')}</div>
@@ -197,7 +235,7 @@ function uebungsReiter(i: number): string {
 function zeichnen() {
   const L = lage, box = fenster?.querySelector<HTMLElement>('.pi');
   if (!L || !box) return;
-  const kopf = `<div class="pi-kopf"><h2>Übungen aus PDF übernehmen<small>${esc(L.datei)}</small></h2><button class="ib" data-pi-zu="1" aria-label="Schließen" style="font-size:22px;background:none;border:0;cursor:pointer;color:inherit">✕</button></div>`;
+  const kopf = `<div class="pi-kopf"><h2>Übungen aus Datei übernehmen<small>${esc(L.datei)}</small></h2><button class="ib" data-pi-zu="1" aria-label="Schließen" style="font-size:22px;background:none;border:0;cursor:pointer;color:inherit">✕</button></div>`;
   if (L.status !== 'fertig') {
     box.innerHTML = `${kopf}<div class="pi-inhalt">${L.status === 'lesen' ? `<div class="pi-warten"><span class="pi-kreis"></span><span>${esc(L.text)}</span></div>` : `<div class="warnbox">${esc(L.text)}</div>`}</div>
       <div class="pi-fuss"><span class="note"></span><button class="btn ghost" data-pi-zu="1">${L.status === 'fehler' ? 'Schließen' : 'Abbrechen'}</button></div>`;
@@ -268,7 +306,7 @@ function uebernehmen() {
     if (e.bild) imgs['ex-' + id] = e.bild;
     ids.push(id);
   });
-  const einheit = L.einheit && ids.length > 0, name = L.einheitName.trim() || L.thema || 'Einheit aus PDF';
+  const einheit = L.einheit && ids.length > 0, name = L.einheitName.trim() || L.thema || (L.art === 'bild' ? 'Einheit aus Fotos' : L.art === 'word' ? 'Einheit aus Word' : 'Einheit aus PDF');
   schliessen();
   const nach = (hash: string) => { if (location.hash === '#' + hash) { const r = g<() => void>('render'); if (typeof r === 'function') r(); } else location.hash = hash; };
   if (einheit) {
@@ -283,7 +321,7 @@ function uebernehmen() {
     nach('einheit-neu');
   } else {
     state.trainTab = 'uebungen';
-    state.flash = `${ids.length === 1 ? '1 Übung' : `${ids.length} Übungen`} aus dem PDF in den Übungspool übernommen.`;
+    state.flash = `${ids.length === 1 ? '1 Übung' : `${ids.length} Übungen`} aus ${L.art === 'bild' ? (/^\d+ Bilder$/.test(L.datei) ? 'den Bildern' : 'dem Bild') : L.art === 'word' ? 'dem Dokument' : 'dem PDF'} in den Übungspool übernommen.`;
     nach('training');
   }
 }

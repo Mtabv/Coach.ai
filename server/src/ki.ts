@@ -122,14 +122,14 @@ function felderAus(felder: KiFeld[], roh: unknown): Record<string, string> {
 
 // ---------------------------------------------------------------- PDF mit einer oder mehreren Übungen
 
-const SYSTEM_PDF = `Du bist Assistent im Trainerteam einer Amateur-Fußballmannschaft (Herren, Gruppenliga). Der Trainer hat ein PDF hochgeladen, meist von einer Trainingsplattform oder einem Verband: eine einzelne Übung oder eine ganze Trainingseinheit mit mehreren Übungen (oft ein Thema, dann je Übung eine Phase wie „Aufwärmen 1“ oder „Hauptteil 2“, eine Überschrift, eine Skizze und Abschnitte wie „Organisation“, „Ablauf“, „Variationen“, „Tipps und Korrekturen“). Deine Aufgabe: jede Übung erkennen und ihren Inhalt auf die Felder der Eingabemaske übertragen.
+const SYSTEM_PDF = `Du bist Assistent im Trainerteam einer Amateur-Fußballmannschaft (Herren, Gruppenliga). Der Trainer hat ein PDF oder Fotos/Bilder hochgeladen (z. B. Screenshots, abfotografierte Seiten oder eine Skizze von Hand), meist von einer Trainingsplattform oder einem Verband: eine einzelne Übung oder eine ganze Trainingseinheit mit mehreren Übungen (oft ein Thema, dann je Übung eine Phase wie „Aufwärmen 1“ oder „Hauptteil 2“, eine Überschrift, eine Skizze und Abschnitte wie „Organisation“, „Ablauf“, „Variationen“, „Tipps und Korrekturen“). Deine Aufgabe: jede Übung erkennen und ihren Inhalt auf die Felder der Eingabemaske übertragen.
 
 Regeln:
 - Jede eigenständige Übung oder Spielform ist ein Eintrag in „uebungen“, in der Reihenfolge des PDFs. Meist steht eine Übung auf einer Seite, manchmal mehrere auf einer Seite oder eine über zwei Seiten.
 - „thema“: das übergeordnete Thema der Einheit, wenn das PDF eines nennt (sonst "").
 - „phase“: die Angabe wie „Aufwärmen 1“, „Hauptteil 2“, „Schlussteil“, sonst "".
 - „name“: die Überschrift der Übung (normal geschrieben, nicht in Großbuchstaben).
-- „skizze“: wo die Zeichnung oder das Bild der Übung liegt. „seite“ = Seitenzahl im PDF (1 = erste Seite). Der Rahmen in Prozent der Seitenbreite bzw. -höhe, gemessen von der linken oberen Ecke der Seite, je 0 bis 100: „links“ und „rechts“ waagerecht, „oben“ und „unten“ senkrecht. Beispiel: Skizze in der oberen linken Seitenhälfte → links 5, oben 15, rechts 50, unten 40. Nur die Skizze selbst, ohne Text daneben. Gibt es keine Skizze, „seite“ 0 und alle Werte 0.
+- „skizze“: wo die Zeichnung oder das Bild der Übung liegt. „seite“ = Seitenzahl im PDF (1 = erste Seite); bei Bildern die Nummer des Bildes (1 = erstes Bild, steht jeweils als „Bild n“ davor). Der Rahmen in Prozent der Seiten- bzw. Bildbreite und -höhe, gemessen von der linken oberen Ecke, je 0 bis 100: „links“ und „rechts“ waagerecht, „oben“ und „unten“ senkrecht. Beispiel: Skizze in der oberen linken Seitenhälfte → links 5, oben 15, rechts 50, unten 40. Nur die Skizze selbst, ohne Text daneben. Ist ein Bild selbst nur die Skizze, nimm das ganze Bild (0, 0, 100, 100). Gibt es keine Skizze, „seite“ 0 und alle Werte 0.
 - Art: für Aufwärmen „Fußballspezifische Erwärmung“, sonst die passende Art, falls erlaubt.
 - „Tipps und Korrekturen“ gehören zu den Coaching-Schwerpunkten.
 - Dauer nur, wenn das PDF sie nennt (nur die Zahl in Minuten), sonst "".
@@ -166,10 +166,28 @@ export function pdfSchema(felder: KiFeld[]) {
 
 export function kiPdfDienst(apiKey: string, baseURL?: string) {
   const client = new Anthropic({ apiKey, ...(baseURL ? { baseURL } : {}), maxRetries: 1, timeout: 240_000 });
-  return async function analysieren(a: { pdf: string; felder: KiFeld[]; kontext?: string }): Promise<PdfAnalyse> {
-    if (typeof a.pdf !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(a.pdf.slice(0, 200))) throw new KiFehler(400, 'Ungültiges PDF.');
-    if (a.pdf.length > 24 * 1024 * 1024) throw new KiFehler(413, 'Das PDF ist zu groß (höchstens 18 MB).');
-    if (!Buffer.from(a.pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')) throw new KiFehler(400, 'Das ist kein PDF.');
+  return async function analysieren(a: { pdf?: string; bilder?: string[]; felder: KiFeld[]; kontext?: string }): Promise<PdfAnalyse> {
+    const b64 = (x: unknown): x is string => typeof x === 'string' && /^[A-Za-z0-9+/=]+$/.test(x.slice(0, 200));
+    let quelle: Anthropic.ContentBlockParam[], was: string;
+    if (Array.isArray(a.bilder)) {
+      // Fotos oder Bilder: der Browser schickt sie verkleinert als JPEG (oder PNG).
+      if (!a.bilder.length || a.bilder.length > 20) throw new KiFehler(400, 'Bitte 1 bis 20 Bilder auf einmal.');
+      if (a.bilder.reduce((n, x) => n + (typeof x === 'string' ? x.length : 0), 0) > 24 * 1024 * 1024) throw new KiFehler(413, 'Die Bilder sind zusammen zu groß.');
+      quelle = a.bilder.flatMap((x, i) => {
+        if (!b64(x)) throw new KiFehler(400, 'Ungültiges Bild.');
+        const kopf = Buffer.from(x.slice(0, 12), 'base64').toString('hex');
+        const typ = kopf.startsWith('ffd8ff') ? 'image/jpeg' as const : kopf.startsWith('89504e47') ? 'image/png' as const : null;
+        if (!typ) throw new KiFehler(400, 'Ein Bild hat ein unbekanntes Format.');
+        return [{ type: 'text' as const, text: `Bild ${i + 1}:` }, { type: 'image' as const, source: { type: 'base64' as const, media_type: typ, data: x } }];
+      });
+      was = a.bilder.length === 1 ? 'im beigefügten Bild' : `in den ${a.bilder.length} beigefügten Bildern (zusammen eine Einheit oder einzelne Übungen)`;
+    } else {
+      if (!b64(a.pdf)) throw new KiFehler(400, 'Ungültiges PDF.');
+      if (a.pdf.length > 24 * 1024 * 1024) throw new KiFehler(413, 'Das PDF ist zu groß (höchstens 18 MB).');
+      if (!Buffer.from(a.pdf.slice(0, 8), 'base64').toString('latin1').startsWith('%PDF')) throw new KiFehler(400, 'Das ist kein PDF.');
+      quelle = [{ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.pdf } }];
+      was = 'im beigefügten PDF';
+    }
     felderPruefen(a);
     const feldListe = a.felder.map((f) => `- ${f.key}: ${f.label}${f.hinweis ? ` – ${f.hinweis}` : ''}.${f.optionen ? ` Erlaubte Werte: ${f.optionen.map((o) => `"${o.wert}" (${o.label})`).join(', ')}.` : ''}`).join('\n');
     const roh = await jsonAntwort(client, {
@@ -177,11 +195,11 @@ export function kiPdfDienst(apiKey: string, baseURL?: string) {
       max_tokens: 16000,
       system: SYSTEM_PDF,
       messages: [{ role: 'user', content: [
-        { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.pdf } },
-        { type: 'text', text: `Maske: Übung erfassen\n\nFelder je Übung:\n${feldListe}\n\n${a.kontext ? `Hinweise: ${a.kontext}\n\n` : ''}Erkenne alle Übungen im beigefügten PDF.` },
+        ...quelle,
+        { type: 'text', text: `Maske: Übung erfassen\n\nFelder je Übung:\n${feldListe}\n\n${a.kontext ? `Hinweise: ${a.kontext}\n\n` : ''}Erkenne alle Übungen ${was}.` },
       ] }],
       output_config: { effort: 'low', format: { type: 'json_schema', schema: pdfSchema(a.felder) } },
-    }, 'Das PDF ist zu umfangreich. Bitte in kleineren Teilen hochladen.');
+    }, 'Die Datei ist zu umfangreich. Bitte in kleineren Teilen hochladen.');
     const z = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : 0);
     const liste = Array.isArray(roh.uebungen) ? roh.uebungen.slice(0, 40) : [];
     return {

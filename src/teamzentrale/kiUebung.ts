@@ -130,13 +130,13 @@ async function klick() {
   } catch (e) { melden(`${(e as Error).message}.`, 'warn'); }
 }
 
-// ---------------------------------------------------------------- Import aus PDF (eigenes Fenster, siehe pdfImport.ts)
-function pdfStarten(datei: File | undefined) {
-  if (!datei) return;
+// ---------------------------------------------------------------- Import aus Datei: PDF, Word, Fotos (eigenes Fenster, siehe pdfImport.ts)
+function pdfStarten(dateien: File[]) {
+  if (!dateien.length) return;
   if (kiBereit === false) { melden('KI noch nicht eingerichtet: Auf dem Server fehlt der Anthropic-Schlüssel (ANTHROPIC_API_KEY in deploy/.env).', 'warn'); return; }
   const opt = (id: string) => (document.getElementById(id) as HTMLSelectElement | null)?.innerHTML ?? '';
-  void import('./pdfImport').then((m) => m.pdfImportOeffnen(datei, felderBeschreiben(), { prinzip: opt('ue-p'), art: opt('ue-k'), spielphase: opt('ue-ph') }))
-    .catch(() => melden('Der PDF-Import konnte nicht geladen werden. Bitte die Seite neu laden.', 'warn'));
+  void import('./pdfImport').then((m) => m.pdfImportOeffnen(dateien, felderBeschreiben(), { prinzip: opt('ue-p'), art: opt('ue-k'), spielphase: opt('ue-ph') }))
+    .catch(() => melden('Der Datei-Import konnte nicht geladen werden. Bitte die Seite neu laden.', 'warn'));
 }
 
 function einbauen() {
@@ -146,13 +146,18 @@ function einbauen() {
   if (!maske) return;
   const leiste = document.createElement('div');
   leiste.className = 'ki-leiste';
-  leiste.innerHTML = `${diktatMoeglich() ? '<button type="button" class="btn ki-ganz"></button>' : ''}<label class="btn ghost ki-pdf" title="PDF mit einer Übung oder einer ganzen Trainingseinheit, z. B. von einer Trainingsplattform oder vom Verband">📄 Aus PDF übernehmen<input type="file" accept="application/pdf,.pdf" hidden></label><span class="note">Erzählen oder ein PDF hochladen (eine Übung oder eine ganze Einheit) – die KI erkennt die Übungen, die Skizzen kommen aus dem PDF. Gespeichert wird erst nach dem Prüfen.</span><p class="ki-meldung" hidden></p>`;
+  leiste.innerHTML = `${diktatMoeglich() ? '<button type="button" class="btn ki-ganz"></button>' : ''}<label class="btn ghost ki-pdf" title="PDF, Word-Dokument oder Fotos mit einer Übung oder einer ganzen Trainingseinheit. Du kannst die Datei auch hierher ziehen.">📄 Aus Datei übernehmen<input type="file" accept="application/pdf,.pdf,.doc,.docx,.odt,.rtf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,image/*,.heic,.heif" multiple hidden></label><span class="note">Erzählen oder eine Datei hochladen: PDF, Word oder Fotos (auch mehrere auf einmal), eine Übung oder eine ganze Einheit. Die KI erkennt die Übungen samt Skizzen. Gespeichert wird erst nach dem Prüfen.</span><p class="ki-meldung" hidden></p>`;
   const erstesGrid = maske.querySelector('.grid');
   if (erstesGrid) erstesGrid.before(leiste); else maske.prepend(leiste);
   leiste.querySelector('button.ki-ganz')?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); void klick(); });
   const datei = leiste.querySelector<HTMLInputElement>('.ki-pdf input')!;
   datei.addEventListener('click', (e) => e.stopPropagation());
-  datei.addEventListener('change', () => { const f = datei.files?.[0]; datei.value = ''; if (f && !(f.type === 'application/pdf' || /\.pdf$/i.test(f.name))) { melden('Bitte ein PDF auswählen.', 'warn'); return; } pdfStarten(f); });
+  datei.addEventListener('change', () => { const f = [...(datei.files ?? [])]; datei.value = ''; pdfStarten(f); });
+  // Dateien auch auf den Knopf ziehen und fallen lassen.
+  const knopf = leiste.querySelector<HTMLElement>('.ki-pdf')!;
+  knopf.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) { e.preventDefault(); knopf.classList.add('ziel'); } });
+  knopf.addEventListener('dragleave', () => knopf.classList.remove('ziel'));
+  knopf.addEventListener('drop', (e) => { e.preventDefault(); knopf.classList.remove('ziel'); pdfStarten([...(e.dataTransfer?.files ?? [])]); });
   if (aufnahme) zeigen('rec', dauer(Date.now() - aufnahme.start)); else if (arbeitet) zeigen('arbeit', 'läuft …'); else zeigen('bereit');
 }
 
@@ -162,6 +167,7 @@ export function kiUebungStarten() {
   css.textContent = `
     .ki-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 12px; }
     .ki-leiste .btn.ki-ganz, .ki-leiste .ki-pdf { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+    .ki-leiste .ki-pdf.ziel { outline: 2px dashed var(--accent, #1f6b4a); outline-offset: 2px; background: var(--accent-soft, #e3f1ea); }
     .ki-leiste .btn.ki-ganz.rec { background: var(--game, #d9534f); border-color: var(--game, #d9534f); color: #fff; }
     .ki-leiste .punkt { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: diktatPuls 1s infinite; }
     .ki-leiste .kreis { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: diktatDreh .8s linear infinite; }

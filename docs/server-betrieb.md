@@ -119,17 +119,22 @@ In „Übung erfassen“ (Übungspool und eigene Seite) steht „Ganze Übung di
 - Fällt die KI aus (Guthaben leer, Limit erreicht, Schlüssel falsch), steht der erkannte Text im Feld „Ablauf“ und eine verständliche Meldung erscheint.
 - Datenschutz und Kosten: `docs/datenschutz/avv-anthropic.md`, `docs/kosten.md`.
 
-### Übungen aus PDF übernehmen
+### Übungen aus Datei übernehmen (PDF, Word, Fotos)
 
-Daneben steht „📄 Aus PDF übernehmen“ (geht auch ohne Mikrofon). Ein PDF mit einer Übung oder einer ganzen Trainingseinheit hochladen (z. B. von einer Trainingsplattform oder vom Verband):
+Daneben steht „📄 Aus Datei übernehmen“ (geht auch ohne Mikrofon, Dateien lassen sich auch auf den Knopf ziehen). Eine Datei mit einer Übung oder einer ganzen Trainingseinheit hochladen (z. B. von einer Trainingsplattform oder vom Verband). Die Art wird automatisch erkannt:
+
+- **PDF:** wie unten beschrieben.
+- **Word** (`.docx`, `.doc`, `.odt`, `.rtf`): Der Server wandelt das Dokument mit LibreOffice in ein PDF um (`server/src/wordPdf.ts`, im App-Container installiert: `libreoffice-writer-nogui`), danach läuft alles wie beim PDF.
+- **Fotos und Bilder** (JPEG, PNG, Handyfotos, Screenshots; bis zu 20 auf einmal): Der Browser verkleinert sie (lange Seite höchstens 2000 Pixel) und schickt sie direkt an die KI. Jedes Bild zählt wie eine Seite; ist ein Bild nur die Skizze, wird das ganze Bild genommen. HEIC-Fotos gehen, wenn der Browser sie lesen kann (Safari); sonst als JPEG speichern.
+- Mehrere Dateien auf einmal gehen nur bei Bildern. PDF und Word bitte einzeln.
 
 1. Die KI liest das PDF und erkennt Thema und Übungen (Phase wie „Aufwärmen 1“, Überschrift, Organisation → Aufbau, Ablauf, Tipps → Coaching, Variationen) und sagt grob, wo die Skizze jeder Übung liegt.
 2. Der Server zeichnet die betroffenen Seiten als Bilder (Poppler: `pdfinfo`, `pdftoppm`, im App-Container installiert), der Browser schneidet daraus die Skizzen genau aus. Das klappt bei eingebetteten Bildern und bei gezeichneten Skizzen und auf jedem Gerät. Nennt die KI keine Seite und steht eine Übung je Seite, gilt die Reihenfolge.
 3. Fenster mit Reitern: **Übersicht** (alle Übungen mit Haken und Vorschau, Haken „Zu einer Trainingseinheit zusammenfassen“ mit Namen, vorbelegt mit dem Thema) und ein **Reiter je Übung** zum Prüfen und Ändern (Skizze entfernen, ganze Seite nehmen oder eigenes Bild).
 4. „Übernehmen“: Die Übungen landen einzeln im Übungspool. Mit Haken öffnet sich danach „Trainingseinheit zusammenstellen“ mit genau diesen Übungen in PDF-Reihenfolge; dort Prinzip und Training wählen und speichern.
 
-- Server: `POST /api/ki/pdf-analyse` (nur Trainer, zählt zum Stundenlimit der KI, `kiPdfDienst` in `server/src/ki.ts`). Seiten zeichnen: `server/src/pdfSeiten.ts`. Browser: `src/teamzentrale/pdfImport.ts` (Fenster), `src/teamzentrale/pdfSkizzen.ts` (Skizze suchen und ausschneiden). PDF höchstens 18 MB.
-- Das PDF selbst wird nicht gespeichert, nur die übernommenen Texte und die verkleinerten Skizzen. Bei fremden Inhalten gelten deren Nutzungsbedingungen (nur für die eigene Mannschaft verwenden).
+- Server: `POST /api/ki/pdf-analyse` (nur Trainer, zählt zum Stundenlimit der KI, `kiPdfDienst` in `server/src/ki.ts`). Seiten zeichnen: `server/src/pdfSeiten.ts`. Browser: `src/teamzentrale/pdfImport.ts` (Fenster), `src/teamzentrale/pdfSkizzen.ts` (Skizze suchen und ausschneiden). PDF und Word höchstens 18 MB.
+- Die Datei selbst wird nicht gespeichert, nur die übernommenen Texte und die verkleinerten Skizzen. Bei fremden Inhalten gelten deren Nutzungsbedingungen (nur für die eigene Mannschaft verwenden).
 
 ### 11Plan KI (Auswerten, Ändern, Nachrichten)
 

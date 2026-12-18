@@ -61,6 +61,20 @@ describe('KI-Verteilung', () => {
     await expect(kiPdfDienst('sk', url)({ pdf: Buffer.from('kein pdf').toString('base64'), felder: FELDER })).rejects.toThrow(/kein PDF/);
   });
 
+  it('erkennt Übungen auf Fotos: jedes Bild mit Nummer, Typ aus den Anfangsbytes', async () => {
+    antwort = { status: 200, body: msg(JSON.stringify({ thema: '', uebungen: [{ phase: '', skizze: { seite: 2, links: 0, oben: 0, rechts: 100, unten: 100 }, felder: { name: 'Rondo 4 gegen 2', art: '', aufbau: '', ziel: '' } }] })) };
+    const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]).toString('base64'), png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).toString('base64');
+    const r = await kiPdfDienst('sk', url)({ bilder: [jpg, png], felder: FELDER });
+    const inhalt = letzte.body.messages[0].content;
+    expect(inhalt[0]).toEqual({ type: 'text', text: 'Bild 1:' });
+    expect(inhalt[1]).toEqual({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: jpg } });
+    expect(inhalt[3].source.media_type).toBe('image/png');
+    expect(inhalt[4].text).toContain('in den 2 beigefügten Bildern');
+    expect(r.uebungen[0].skizze).toEqual({ seite: 2, rahmen: { links: 0, oben: 0, rechts: 100, unten: 100 } });
+    await expect(kiPdfDienst('sk', url)({ bilder: [Buffer.from('GIF89a').toString('base64')], felder: FELDER })).rejects.toThrow(/unbekanntes Format/);
+    await expect(kiPdfDienst('sk', url)({ bilder: [], felder: FELDER })).rejects.toThrow(/1 bis 20/);
+  });
+
   it('meldet verständliche Fehler', async () => {
     antwort = { status: 401, body: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } };
     await expect(kiDienst('falsch', url)({ maske: 'x', text: 'a', felder: FELDER })).rejects.toThrow(/Schlüssel/);

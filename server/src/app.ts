@@ -10,6 +10,7 @@ import {
 import { AktionsFehler, betreuerSicht, betreuerUebernehmen, dienstErinnerungen, dienstUmlegen, neueMitteilungen, spielerAktion, spielerSicht, type Daten } from './rollen.js';
 import { reinerText, type PushDienst } from './push.js';
 import { pdfSeitenZeichnen } from './pdfSeiten.js';
+import { WordFehler, wordZuPdf } from './wordPdf.js';
 import { KiFehler, KI_MODELL, type KiAnfrage, type PdfAnalyse } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
 import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
@@ -47,7 +48,9 @@ export interface Config {
   /** KI-Verteilung auf Felder (Anthropic), nur wenn ANTHROPIC_API_KEY in der .env steht. */
   ki?: (a: KiAnfrage) => Promise<Record<string, string>>;
   /** PDF mit einer oder mehreren Übungen lesen (Thema, Übungen, Skizzen-Rahmen). */
-  kiPdf?: (a: { pdf: string; felder: KiAnfrage['felder']; kontext?: string }) => Promise<PdfAnalyse>;
+  kiPdf?: (a: { pdf?: string; bilder?: string[]; felder: KiAnfrage['felder']; kontext?: string }) => Promise<PdfAnalyse>;
+  /** Word → PDF (Standard: LibreOffice); in Tests ersetzbar. */
+  wordPdf?: (daten: Buffer, endung: string) => Promise<Buffer>;
   /** „11Plan KI“: Fragen der Trainer zu den Daten (Anthropic), nur mit ANTHROPIC_API_KEY. */
   fragen?: FragenDienst;
   /** Push-Nachrichten (Web Push); ohne: keine Benachrichtigungen. */
@@ -536,8 +539,9 @@ export function createHandler(db: Db, cfg: Config) {
       }
     }
     if (path === '/api/ki/pdf-analyse' && m === 'POST') {
-      // PDF mit Übungen: Die KI erkennt Thema und Übungen und sagt, wo die Skizzen liegen.
-      // Der Server zeichnet die betroffenen Seiten als Bilder (Poppler), ausgeschnitten wird im Browser.
+      // PDF, Word oder Fotos mit Übungen: Die KI erkennt Thema und Übungen und sagt, wo die Skizzen liegen.
+      // Word wird vorher in ein PDF umgewandelt. Der Server zeichnet die betroffenen PDF-Seiten als Bilder (Poppler),
+      // Fotos kommen schon als Bilder. Ausgeschnitten wird im Browser.
       const u = requireStab(req);
       if (!cfg.kiPdf) throw new HttpError(503, 'KI noch nicht eingerichtet: ANTHROPIC_API_KEY fehlt in deploy/.env.');
       const stunde = Date.now() - 3600e3, l = (kiNutzung.get(u.id) ?? []).filter((t) => t > stunde);
@@ -545,8 +549,33 @@ export function createHandler(db: Db, cfg: Config) {
       kiNutzung.set(u.id, [...l, Date.now()]);
       const b = await readJson(req);
       try {
-        const pdf = typeof b.pdf === 'string' ? b.pdf : '';
-        const analyse = await cfg.kiPdf({ pdf, felder: b.felder as KiAnfrage['felder'], kontext: typeof b.kontext === 'string' ? b.kontext : undefined });
+        const kontext = typeof b.kontext === 'string' ? b.kontext : undefined;
+        if (Array.isArray(b.bilder)) {
+          const bilder = b.bilder.map((x) => (typeof x === 'string' ? x : ''));
+          const analyse = await cfg.kiPdf({ bilder, felder: b.felder as KiAnfrage['felder'], kontext });
+          const zahl = bilder.length, jeBild = zahl === analyse.uebungen.length;
+          analyse.uebungen.forEach((u, i) => {
+            if (u.skizze && u.skizze.seite > zahl) u.skizze = null;
+            if (!u.skizze && jeBild) u.skizze = { seite: i + 1, rahmen: null };
+            u.seite = u.skizze?.seite ?? 0;
+          });
+          const seiten: Record<number, string> = {};
+          for (const n of new Set(analyse.uebungen.map((u) => u.seite).filter((n) => n > 0))) {
+            const x = bilder[n - 1];
+            seiten[n] = `data:${Buffer.from(x.slice(0, 12), 'base64').toString('hex').startsWith('89504e47') ? 'image/png' : 'image/jpeg'};base64,${x}`;
+          }
+          return send(res, 200, { ...analyse, seitenzahl: zahl, seiten });
+        }
+        let pdf = typeof b.pdf === 'string' ? b.pdf : '';
+        if (typeof b.word === 'string') {
+          const endung = String(b.endung ?? '').toLowerCase().replace(/^\./, '');
+          if (b.word.length > 24 * 1024 * 1024) throw new HttpError(413, 'Das Dokument ist zu groß (höchstens 18 MB).');
+          try { pdf = (await (cfg.wordPdf ?? wordZuPdf)(Buffer.from(b.word, 'base64'), endung)).toString('base64'); } catch (e) {
+            if (e instanceof WordFehler) throw new HttpError(e.status, e.message);
+            throw e;
+          }
+        }
+        const analyse = await cfg.kiPdf({ pdf, felder: b.felder as KiAnfrage['felder'], kontext });
         const bilder = await pdfSeitenZeichnen(Buffer.from(pdf, 'base64'), (zahl) => {
           // Ohne Seitenangabe der KI: bei „eine Übung je Seite“ die Seite aus der Reihenfolge nehmen.
           const jeSeite = zahl === analyse.uebungen.length;
