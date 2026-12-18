@@ -76,6 +76,8 @@ Links eine schmale Symbolleiste mit den Bereichen, oben eine feste Kopfzeile mit
   - Training: ab einem Tag vorher, solange keine Einheit geplant ist.
   - Team: Gesprächsimpulse, geplante Spielergespräche, laufende Gesprächsrunden.
   - Einstellungen: Auswärts- oder Aufwärmkleidung fehlt (für das Dossier).
+- **Wo genau?** (Patch `r87`) Auf den Seiten einer offenen Aufgabe ist der Kasten, in dem etwas fehlt, rot-orange umrandet (Farbe der Zahl), z. B. „Spielkleidung Auswärts“, die fehlenden Folien der Gegnervorbereitung, Noten oder Fragebogen der Nachbereitung, die Trainingskarte, der Gesprächsimpuls. Ein Klick auf eine Aufgabe im Dashboard springt genau zu diesem Kasten, lässt ihn kurz aufleuchten und setzt den Cursor ins erste leere Feld.
+- **Unterseiten** (Übung, Einheit, Training, Spiel, Spieler, Gespräch) haben oben einen Pfad und, sobald es eine vorige Seite in 11Plan gibt, „‹ Zurück“. Beim Gespräch zeigt der Pfad, woher man kam (Kommunikation, Spielergespräche, Kader, Dashboard).
 - Dashboard: Wochenstreifen, Offene Aufgaben, Erkenntnisse aus den Zahlen, dann Spiel, Training, Kommunikation, Trainerteam.
 - „Konto“ unten in der Leiste: Angemeldet als, Kalender abonnieren, Abmelden, Datenstand (gelber Punkt, wenn die Daten von fussball.de/FuPa älter als ein Tag sind).
 - Betreuer sehen nur die Bereiche und Reiter, die sie öffnen dürfen, und kein „+ Neu“. Am Handy stehen die Bereiche oben in einer wischbaren Zeile.
