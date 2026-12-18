@@ -56,22 +56,29 @@ Der Server passt die Seite beim Ausliefern an: dunkler Modus, Schriften vom eige
 
 ### Menü (Symbolleiste und Reiter)
 
-Links eine schmale Symbolleiste mit den Bereichen, oben die Reiter des Bereichs (Patch `r85`):
+Links eine schmale Symbolleiste mit den Bereichen, oben eine feste Kopfzeile mit allen Reitern des Bereichs (Patches `r85`, `r86`). Die Reiterzeilen auf den Seiten selbst sind ausgeblendet.
 
-| Symbol | Reiter oben | Seiten |
+| Symbol | Reiter oben | „+ Neu“ |
 |---|---|---|
-| Woche | Übersicht · Kalender | `#dashboard`, `#kalender` |
-| Training | (Reiter auf der Seite: Aktuell, Trainingseinheiten, Übungspool, Periodisierung) | `#training` und Übung/Einheit |
-| Spiele | Spieltag · Nachbereitung | `#spieltag`, `#spiel-…` |
-| Team | Kader · Kommunikation | `#kader`, `#spieler`, `#kommunikation` |
-| Methodik | Spielidee · Taktiktafeln | `#philosophie`, `#taktik` |
-| Analytics | (Reiter auf der Seite) | `#analytics` |
-| Einstellungen (unten) | Einstellungen · Spielersicht (Vorschau) | `#einstellungen`, `#spielersicht`, `#aenderungen` |
+| Dashboard | Übersicht · Kalender | Termin |
+| Training | Aktuell · Trainingseinheiten · Übungspool · Periodisierung | Übung, Trainingseinheit, Termin |
+| Spiele | Spieltag · Nachbereitung | – |
+| Team | Kader · Kommunikation · Spielergespräche · Trainerteam | Spielergespräch |
+| Methodik | Spielidee · Taktiktafeln | Prinzip, Taktiktafel |
+| Analytics | Mannschaft · Spieler · Spielervergleich | – |
+| Einstellungen (unten) | Training · Zu- und Absagen · Spieltag und Dossier · Mannschaft · Spielersicht · Spielergespräche · Benachrichtigungen · Datenquellen · Änderungen · Spielersicht (Vorschau) | – |
 
-- Ein Symbol führt zur zuletzt besuchten Seite des Bereichs. Alle alten Links gelten weiter.
-- Oben rechts auf jeder Seite: **Suche** (auch mit Strg+K bzw. ⌘K) über Seiten, Spieler, Übungen, Einheiten und Spiele, mit Pfeiltasten und Enter; und **„+ Neu“** (Übung, Trainingseinheit, Termin).
+- Ein Symbol führt zum zuletzt besuchten Reiter des Bereichs. Alle alten Links gelten weiter.
+- Kopfzeile bleibt beim Scrollen oben (am Computer); die Werkzeugleiste der Taktiktafel klebt direkt darunter.
+- **Suche** (Strg+K bzw. ⌘K) über Seiten, Reiter, Spieler, Übungen, Einheiten und Spiele.
+- **Offene Aufgaben** (rote Zahlen an Symbol und Reiter, Liste auf dem Dashboard unter dem Wochenstreifen; beim Drüberfahren über die Zahl steht, was offen ist):
+  - Spiele: Nachbereitung offen (gespielte Spiele der letzten 3 Wochen); ab 2 Tage vor dem nächsten Spiel die Spielvorbereitung, solange sie nicht eingetragen oder das Dossier abgeschlossen ist.
+  - Training: ab einem Tag vorher, solange keine Einheit geplant ist.
+  - Team: Gesprächsimpulse, geplante Spielergespräche, laufende Gesprächsrunden.
+  - Einstellungen: Auswärts- oder Aufwärmkleidung fehlt (für das Dossier).
+- Dashboard: Wochenstreifen, Offene Aufgaben, Erkenntnisse aus den Zahlen, dann Spiel, Training, Kommunikation, Trainerteam.
 - „Konto“ unten in der Leiste: Angemeldet als, Kalender abonnieren, Abmelden, Datenstand (gelber Punkt, wenn die Daten von fussball.de/FuPa älter als ein Tag sind).
-- Betreuer sehen nur die Bereiche und Reiter, die sie öffnen dürfen. Am Handy stehen die Bereiche oben in einer wischbaren Zeile.
+- Betreuer sehen nur die Bereiche und Reiter, die sie öffnen dürfen, und kein „+ Neu“. Am Handy stehen die Bereiche oben in einer wischbaren Zeile.
 
 ### Spieltagsdossier als Reiter der Spielvorbereitung
 
