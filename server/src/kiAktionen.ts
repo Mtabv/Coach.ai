@@ -8,7 +8,7 @@
 type Obj = Record<string, unknown>;
 export type Daten = Obj & { state?: Obj };
 
-export const ARTEN = ['termin_loeschen', 'termin_anlegen', 'termin_aendern', 'abwesenheit_eintragen', 'spieler_inaktiv', 'spieler_aktiv', 'nachricht'] as const;
+export const ARTEN = ['termin_loeschen', 'termin_anlegen', 'termin_aendern', 'abwesenheit_eintragen', 'spieler_inaktiv', 'spieler_aktiv', 'nachricht', 'aufgabe_anlegen'] as const;
 export type Art = typeof ARTEN[number];
 export interface Schritt {
   art: Art;
@@ -31,7 +31,7 @@ export interface Schritt {
 }
 export interface Vorschlag { titel: string; schritte: Schritt[]; mitteilung?: string }
 /** Für die Vorschau: was passiert, an wen geht welche Nachricht, ob Daten geändert werden. */
-export interface Vorschau { punkte: string[]; nachrichten: { schritt: number; an: string; anzahl: number; text: string }[]; aendertDaten: boolean }
+export interface Vorschau { punkte: string[]; nachrichten: { schritt: number; an: string; anzahl: number; text: string }[]; aendertDaten: boolean; /** Frage „Team benachrichtigen?“ – nicht bei reinen Aufgaben fürs Trainerteam. */ teamFrage?: boolean }
 
 export class VorschlagsFehler extends Error {}
 
@@ -54,6 +54,7 @@ Schritte (Feld "art"):
 - termin_aendern: termin_id und die neuen Werte (datum, uhrzeit, dauer_minuten, ort, titel, notiz). Keine Spiele.
 - abwesenheit_eintragen: spieler_ids, von, bis, grund (z. B. 'Urlaub'), verletzung true/false.
 - spieler_inaktiv: spieler_ids, datum (ab diesem Tag zählt der Spieler nicht mehr mit). spieler_aktiv: spieler_ids (wieder aktiv).
+- aufgabe_anlegen: titel (kurz, z. B. 'Trikots bei Sport Müller bestellen'), optional datum (fällig am, JJJJ-MM-TT) und notiz. Eine Aufgabe/Erinnerung nur fürs Trainerteam; sie erscheint im Dashboard unter „Offene Aufgaben“ (ab dem Fälligkeitstag mit roter Zahl). Spieler bekommen davon nichts mit.
 - nachricht: text (an die Spieler, kommt als Push und in der Spieler-App) und entweder an_alle true (alle aktiven Spieler) oder spieler_ids.
 "mitteilung": optionaler Vorschlag für eine kurze Nachricht an das ganze Team zu den Datenänderungen (z. B. "Winterpause: Das Training fällt bis 24.01. aus."). Leer lassen, wenn eine Info ans Team nicht nötig scheint; der Trainer entscheidet ohnehin selbst.`,
   input_schema: {
@@ -120,6 +121,7 @@ export function vorschlagPruefen(v: unknown, d: Daten, heute: string): { vorschl
   const name = (p: string) => String(kader[p] ?? p);
   const punkte: string[] = [], nachrichten: Vorschau['nachrichten'] = [];
   let aendertDaten = false;
+  const nurAufgaben = schritte.every((x) => x.art === 'aufgabe_anlegen');
   for (const [nr, s] of schritte.entries()) {
     switch (s.art) {
       case 'termin_loeschen': {
@@ -161,6 +163,13 @@ export function vorschlagPruefen(v: unknown, d: Daten, heute: string): { vorschl
         punkte.push(`Wieder aktiv: ${l.map(name).join(', ')}`);
         aendertDaten = true; break;
       }
+      case 'aufgabe_anlegen': {
+        const t = typeof s.titel === 'string' ? s.titel.trim() : '';
+        if (!t) fehler('Eine Aufgabe braucht einen titel.');
+        if (s.datum) datum(s.datum, 'datum');
+        punkte.push(`Aufgabe: ${t.slice(0, 200)}${s.datum ? ` (fällig ${tag(s.datum)})` : ''}${s.notiz ? ` · ${s.notiz.trim()}` : ''}`);
+        aendertDaten = true; break;
+      }
       case 'nachricht': {
         const text = typeof s.text === 'string' ? s.text.trim() : '';
         if (!text) fehler('Nachricht ohne text.');
@@ -174,7 +183,7 @@ export function vorschlagPruefen(v: unknown, d: Daten, heute: string): { vorschl
     }
   }
   const mitteilung = typeof o.mitteilung === 'string' && o.mitteilung.trim() ? o.mitteilung.trim().slice(0, 1500) : undefined;
-  return { vorschlag: { titel, schritte, ...(mitteilung ? { mitteilung } : {}) }, vorschau: { punkte, nachrichten, aendertDaten } };
+  return { vorschlag: { titel, schritte, ...(mitteilung ? { mitteilung } : {}) }, vorschau: { punkte, nachrichten, aendertDaten, teamFrage: aendertDaten && !nurAufgaben } };
 }
 
 function mitteilen(d: Daten, an: string[], text: string, titel: string, now: Date) {
@@ -243,6 +252,12 @@ export function vorschlagAnwenden(v: Vorschlag, voll: Daten, heute: string, team
       case 'spieler_aktiv':
         if (isObj(d.state!.inaktiv)) for (const pid of arr<string>(s.spieler_ids)) delete (d.state!.inaktiv as Obj)[pid];
         break;
+      case 'aufgabe_anlegen': {
+        const liste = arr<Obj>(d.state!.eigeneAufgaben);
+        liste.push({ id: `k${now.getTime().toString(36)}${i}`, titel: String(s.titel ?? '').trim().slice(0, 200), faellig: s.datum && DATUM.test(s.datum) ? s.datum : '', notiz: s.notiz?.trim().slice(0, 300) ?? '', am: heute, von: 'ki' });
+        d.state!.eigeneAufgaben = liste;
+        break;
+      }
       case 'nachricht': {
         const text = (texte[i] ?? s.text ?? '').trim();
         if (!text) break;

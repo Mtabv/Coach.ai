@@ -451,7 +451,7 @@ export function createHandler(db: Db, cfg: Config) {
       if (kiVorschlag[2] === 'verwerfen') { db.prepare("UPDATE ki_vorschlaege SET status = 'verworfen' WHERE id = ?").run(vid); return send(res, 200, { status: 'verworfen' }); }
       const { vorschlag, vorschau } = JSON.parse(r.schritte) as { vorschlag: Vorschlag; vorschau: Vorschau };
       // Bei Datenänderungen entscheidet der Trainer immer ausdrücklich, ob das Team eine Nachricht bekommt.
-      if (vorschau.aendertDaten && !('team' in b)) throw new HttpError(400, 'Bitte entscheiden, ob das Team benachrichtigt wird.');
+      if ((vorschau.teamFrage ?? vorschau.aendertDaten) && !('team' in b)) throw new HttpError(400, 'Bitte entscheiden, ob das Team benachrichtigt wird.');
       const team = typeof b.team === 'string' && b.team.trim() ? b.team.trim().slice(0, 1500) : null;
       const texte: Record<number, string> = {};
       if (b.texte && typeof b.texte === 'object') for (const [k, v] of Object.entries(b.texte as Record<string, unknown>)) if (typeof v === 'string') texte[Number(k)] = v.slice(0, 1500);

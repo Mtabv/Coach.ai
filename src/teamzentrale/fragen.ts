@@ -12,7 +12,7 @@ import { frage } from './dialog';
 
 type Obj = Record<string, unknown>;
 interface Eintrag { frage: string; antwort: string; am: string; vorschlaege?: number[] }
-interface VS { id: number; titel: string; punkte: string[]; nachrichten: { schritt: number; an: string; anzahl: number; text: string }[]; aendertDaten: boolean; mitteilung: string | null; status: 'offen' | 'ausgefuehrt' | 'verworfen' }
+interface VS { id: number; titel: string; punkte: string[]; nachrichten: { schritt: number; an: string; anzahl: number; text: string }[]; aendertDaten: boolean; teamFrage?: boolean; mitteilung: string | null; status: 'offen' | 'ausgefuehrt' | 'verworfen' }
 interface Gespraech { id: number; titel: string; verlauf: Eintrag[]; vorschlaege?: Record<number, VS> }
 interface Kurz { id: number; titel: string; am: string }
 
@@ -124,7 +124,7 @@ async function ausfuehren(vid: number, team: 'nein' | 'ja' | 'ohne') {
   if (team === 'ja' && !teamText) { vsFehler[vid] = 'Bitte einen Text für die Nachricht ans Team eintragen.'; neuZeichnen(); return; }
   vsLaeuft = vid; delete vsFehler[vid]; neuZeichnen();
   try {
-    await anfrage(`/api/ki/vorschlaege/${vid}/ausfuehren`, 'POST', { ...(v.aendertDaten ? { team: teamText } : {}), texte });
+    await anfrage(`/api/ki/vorschlaege/${vid}/ausfuehren`, 'POST', { ...((v.teamFrage ?? v.aendertDaten) ? { team: teamText } : {}), texte });
     v.status = 'ausgefuehrt';
     document.dispatchEvent(new Event('11plan:holen'));
   } catch (e) { vsFehler[vid] = (e as Error).message; } finally { vsLaeuft = null; }
@@ -143,9 +143,12 @@ function karte(v: VS): string {
   const punkte = v.punkte.length ? `<ul class="fr-vs-punkte">${(viele ? v.punkte.slice(0, 6) : v.punkte).map((p) => `<li>${esc(p)}</li>`).join('')}</ul>${viele ? `<details><summary class="note">alle ${v.punkte.length} anzeigen</summary><ul class="fr-vs-punkte">${v.punkte.slice(6).map((p) => `<li>${esc(p)}</li>`).join('')}</ul></details>` : ''}` : '';
   const nachrichten = v.nachrichten.map((n) => `<div class="fr-vs-n"><span class="note">Nachricht an <b>${esc(n.an)}</b>${n.anzahl > 1 ? ` (${n.anzahl})` : ''} · Push und Spieler-App</span>
     ${offen ? `<textarea class="f" rows="3" data-vstext="${v.id}|${n.schritt}" aria-label="Nachricht">${esc(vsTexte[`${v.id}|${n.schritt}`] ?? n.text)}</textarea>` : `<p>${esc(vsTexte[`${v.id}|${n.schritt}`] ?? n.text)}</p>`}</div>`).join('');
-  const team = v.aendertDaten && offen ? `<div class="fr-vs-team"><b>Soll das Team benachrichtigt werden?</b> <span class="note">Dann bekommen alle aktiven Spieler diese Nachricht als Push:</span>
+  const frage = v.teamFrage ?? v.aendertDaten;
+  const team = frage && offen ? `<div class="fr-vs-team"><b>Soll das Team benachrichtigt werden?</b> <span class="note">Dann bekommen alle aktiven Spieler diese Nachricht als Push:</span>
     <textarea class="f" rows="2" data-vstext="${v.id}|team" placeholder="z. B. Das Training fällt bis 24.01. aus." aria-label="Nachricht ans Team">${esc(vsTexte[`${v.id}|team`] ?? v.mitteilung ?? '')}</textarea></div>` : '';
-  const knoepfe = !offen ? '' : v.aendertDaten
+  const knoepfe = !offen ? '' : v.aendertDaten && !frage
+    ? `<button class="btn ghost small" data-vsweg="${v.id}" ${laeuft ? 'disabled' : ''}>Verwerfen</button><button class="btn small" data-vsaus="${v.id}" data-team="nein" ${laeuft ? 'disabled' : ''}>Übernehmen</button>`
+    : v.aendertDaten
     ? `<button class="btn ghost small" data-vsweg="${v.id}" ${laeuft ? 'disabled' : ''}>Verwerfen</button><button class="btn ghost small" data-vsaus="${v.id}" data-team="nein" ${laeuft ? 'disabled' : ''}>Ausführen, ohne Nachricht ans Team</button><button class="btn small" data-vsaus="${v.id}" data-team="ja" ${laeuft ? 'disabled' : ''}>Ausführen und Team benachrichtigen</button>`
     : `<button class="btn ghost small" data-vsweg="${v.id}" ${laeuft ? 'disabled' : ''}>Verwerfen</button><button class="btn small" data-vsaus="${v.id}" data-team="ohne" ${laeuft ? 'disabled' : ''}>${v.nachrichten.length > 1 ? 'Nachrichten senden' : 'Nachricht senden'}</button>`;
   const stand = v.status === 'ausgefuehrt' ? `<span class="pill">✓ ${v.aendertDaten ? 'Ausgeführt' : 'Verschickt'}</span>${v.aendertDaten ? ' <a class="note" href="#aenderungen">rückgängig machen unter Änderungen</a>' : ''}` : v.status === 'verworfen' ? '<span class="pill grey">Verworfen</span>' : laeuft ? '<span class="note">Wird ausgeführt …</span>' : '<span class="pill warn">Wartet auf deine Bestätigung</span>';

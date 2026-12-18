@@ -18,7 +18,7 @@ const HEUTE = '2026-12-15';
 describe('Vorschläge von 11Plan KI', () => {
   it('Winterpause: Trainings löschen mit Vorschau, Team-Info nur wenn bestätigt', () => {
     const { vorschlag, vorschau } = vorschlagPruefen({ titel: 'Winterpause', schritte: [{ art: 'termin_loeschen', termin_ids: ['e2026-12-18', 'e2027-01-08'] }], mitteilung: 'Training fällt bis 24.01. aus.' }, DATEN, HEUTE);
-    expect(vorschau).toEqual({ punkte: ['Löschen: Training Fr 18.12., 19:00', 'Löschen: Training Fr 08.01., 19:00'], nachrichten: [], aendertDaten: true });
+    expect(vorschau).toEqual({ punkte: ['Löschen: Training Fr 18.12., 19:00', 'Löschen: Training Fr 08.01., 19:00'], nachrichten: [], aendertDaten: true, teamFrage: true });
     const still = vorschlagAnwenden(vorschlag, DATEN, HEUTE, null);
     expect(still.events.map((e: any) => e.id)).toEqual(['g1']);
     expect(still.duties).toEqual([]);
@@ -28,6 +28,17 @@ describe('Vorschläge von 11Plan KI', () => {
     expect(mitInfo.state.notices.map((n: any) => n.to)).toEqual(['p-a', 'p-b']);
     expect(mitInfo.sentMsgs[0]).toMatchObject({ title: 'Info ans Team: Winterpause', channel: 'Push an 2 Spieler' });
     expect(DATEN.events).toHaveLength(3); // Original unverändert
+  });
+
+  it('Eigene Aufgabe fürs Trainerteam: ohne Frage nach Team-Nachricht, landet in state.eigeneAufgaben', () => {
+    const { vorschlag, vorschau } = vorschlagPruefen({ titel: 'Trikots bestellen', schritte: [{ art: 'aufgabe_anlegen', titel: 'Trikots bei Sport Müller bestellen', datum: '2026-12-21', notiz: 'Größen M und L' }] }, DATEN, HEUTE);
+    expect(vorschau).toEqual({ punkte: ['Aufgabe: Trikots bei Sport Müller bestellen (fällig Mo 21.12.) · Größen M und L'], nachrichten: [], aendertDaten: true, teamFrage: false });
+    const d = vorschlagAnwenden(vorschlag, DATEN, HEUTE, null);
+    expect(d.state.eigeneAufgaben).toMatchObject([{ titel: 'Trikots bei Sport Müller bestellen', faellig: '2026-12-21', notiz: 'Größen M und L', am: HEUTE, von: 'ki' }]);
+    expect(d.state.notices ?? []).toEqual([]);
+    expect(() => vorschlagPruefen({ titel: 'x', schritte: [{ art: 'aufgabe_anlegen' }] }, DATEN, HEUTE)).toThrow(VorschlagsFehler);
+    // gemischt mit Termin: dann wird nach der Team-Nachricht gefragt
+    expect(vorschlagPruefen({ titel: 'x', schritte: [{ art: 'aufgabe_anlegen', titel: 'A' }, { art: 'termin_anlegen', typ: 'Training', datum: '2027-01-05' }] }, DATEN, HEUTE).vorschau.teamFrage).toBe(true);
   });
 
   it('Weihnachtsgruß an alle, Nachricht an einzelne Spieler, mit bearbeitetem Text', () => {
