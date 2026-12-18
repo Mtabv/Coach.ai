@@ -27,7 +27,7 @@ let box: HTMLElement | null = null;
 const textFeld = () => (box?.isConnected ? box : document.querySelector<HTMLElement>('.fr-box'))?.querySelector<HTMLTextAreaElement>('.fr-text') ?? null;
 
 const BEISPIELE = [
-  'Wie oft war Luis dieses Jahr freitags beim Training und wie oft nicht?',
+  'Wie war die Trainingsbeteiligung im November, dienstags und freitags getrennt?',
   'Mach mir eine Übersicht unserer Spiele in der Hinrunde.',
   'Wer hat seit Oktober am häufigsten im Training abgesagt – und warum?',
   'Welche Spieler haben in der Nachbereitung im Schnitt die besten Noten?',
@@ -184,7 +184,7 @@ function verlaufListe(): string {
 function ansicht(): string {
   if (!frei) return '<div class="head"><div><h1>11Plan KI</h1><p>Für dein Konto nicht freigeschaltet. Das geht unter Einstellungen › Mannschaft › Team &amp; Zugänge.</p></div></div>';
   return `<div class="fr-box"><div class="head"><div><h1>11Plan KI</h1><p>Auswerten, Daten ändern, Nachrichten an Spieler schicken. Geändert oder verschickt wird erst, wenn du einen Vorschlag bestätigst. Tipp: Über den ✨-Knopf unten rechts geht das auch von jeder anderen Seite aus.</p></div>
-    <div class="row"><button class="btn ghost" data-fneu="1">+ Neue Frage</button></div></div>
+    <div class="row"><button class="btn ghost" data-fneu="1" title="Neues Gespräch zu einem neuen Thema beginnen. Das bisherige bleibt im Verlauf gespeichert.">+ Neues Gespräch</button></div></div>
   <div class="fr-raster">
     <section class="card fr-chat">${chat()}</section>
     <aside class="card fr-liste"><h3>Verlauf</h3>${verlaufListe()}</aside>
@@ -202,7 +202,7 @@ function panelZeichnen() {
   panel.classList.add('offen'); panel.removeAttribute('aria-hidden');
   panel.innerHTML = `<div class="fr-box fr-pbox">
     <div class="fr-pkopf"><b>✨ 11Plan KI</b><span class="fr-pk">
-      <button class="btn ghost small" data-fneu="1">+ Neu</button>
+      <button class="btn ghost small" data-fneu="1" title="Neues Gespräch zu einem neuen Thema beginnen. Das bisherige bleibt unter „Verlauf“ gespeichert.">+ Neues Gespräch</button>
       <button class="ib fr-pzu" data-fzu="1" title="Schließen (Esc)" aria-label="KI-Fenster schließen">✕</button></span></div>
     <p class="note fr-phinweis">Fragen, Änderungen, Nachrichten – die KI sieht dabei alle Daten von 11Plan, nicht nur diese Seite.</p>
     <details class="fr-pverlauf" ${panelVerlauf ? 'open' : ''}><summary>Verlauf${liste.length ? ` (${liste.length})` : ''}</summary><div class="fr-pliste">${verlaufListe()}</div></details>
@@ -227,7 +227,7 @@ function knopfZeigen() {
 function panelEinbauen() {
   if (knopf) return;
   knopf = document.createElement('button');
-  knopf.type = 'button'; knopf.className = 'fr-knopf'; knopf.innerHTML = '<span aria-hidden="true">✨</span><span class="fr-klabel">11Plan KI</span>';
+  knopf.type = 'button'; knopf.className = 'fr-knopf'; knopf.innerHTML = '<span aria-hidden="true">✨</span>';
   knopf.title = '11Plan KI fragen – von jeder Seite aus'; knopf.setAttribute('aria-label', '11Plan KI öffnen'); knopf.setAttribute('aria-expanded', 'false');
   knopf.addEventListener('click', (e) => { e.stopPropagation(); panelSchalten(); });
   panel = document.createElement('aside');
@@ -241,9 +241,9 @@ function panelEinbauen() {
 }
 
 const CSS = `
-  .fr-knopf { position: fixed; right: 20px; bottom: 20px; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; height: 48px; padding: 0 18px 0 14px; border-radius: 24px; border: 0; cursor: pointer;
+  .fr-knopf { position: fixed; right: 20px; bottom: 20px; z-index: 1100; display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; padding: 0; border-radius: 50%; border: 0; cursor: pointer;
     background: var(--accent); color: #fff; font: 600 15px var(--body, inherit); box-shadow: 0 6px 18px rgba(0,0,0,.22); }
-  .fr-knopf span:first-child { font-size: 20px; line-height: 1; }
+  .fr-knopf span { font-size: 24px; line-height: 1; }
   .fr-knopf:hover { filter: brightness(1.08); } .fr-knopf:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 2px; }
   .fr-knopf[aria-expanded="true"] { display: none; }
   body.fr-mitknopf .flash.toast { bottom: 80px; }
@@ -261,7 +261,7 @@ const CSS = `
   .fr-pchat > .note { margin: 0; font-size: 12px; }
   .fr-pchat .fr-frage { max-width: 92%; }
   @media (prefers-reduced-motion: reduce) { .fr-panel { transition: none; } }
-  @media (max-width: 720px) { .fr-knopf { right: 14px; bottom: 14px; padding: 0 14px; } .fr-klabel { display: none; } .fr-panel { border-left: 0; } }
+  @media (max-width: 720px) { .fr-knopf { right: 14px; bottom: 14px; } .fr-panel { border-left: 0; } }
   .fr-raster { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; margin-top: 14px; align-items: start; }
   .fr-chat { gap: 12px; }
   .fr-verlauf { display: grid; gap: 10px; max-height: calc(100vh - 330px); min-height: 220px; overflow-y: auto; padding-right: 4px; }
