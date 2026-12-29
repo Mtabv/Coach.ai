@@ -61,10 +61,7 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
   await laden();
   // Andere Änderungen (Trainer, Mitspieler) regelmäßig holen – nicht, während jemand tippt
   setInterval(() => { const a = document.activeElement; if (!document.hidden && (!a || !a.matches('input, textarea, select'))) void laden(); }, 30_000);
-  // Offen gesagt: was das Trainerteam über die Nutzung sieht
-  const hinweisNutzung = () => { const ph = document.querySelector('#main .phone'); if (ph && !document.querySelector('.nutzung-hinweis')) ph.insertAdjacentHTML('afterend', '<p class="note nutzung-hinweis" style="max-width:620px;margin:14px auto 0;padding:0 6px;font-size:12px">Das Trainerteam sieht, ob und wann du 11Plan zuletzt genutzt hast und ob du das Spieltagsdossier geöffnet hast, nicht was du dir sonst anschaust.</p>'); };
-  new MutationObserver(hinweisNutzung).observe(document.getElementById('main') ?? document.body, { childList: true });
-  hinweisNutzung();
+  // Was das Trainerteam über die Nutzung sieht, steht im Reiter „App“ › „Dein Zugang und deine Daten“.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void laden(); });
 
   // Aktionen der Spielersicht abfangen und einzeln an den Server schicken
