@@ -196,10 +196,24 @@ describe('Server', () => {
     expect(nach.json.inhalt.daten.talks).toEqual(daten.talks);
     expect(nach.json.inhalt.daten.state.notices[0]).toMatchObject({ to: 'p-b' });
 
+    // App-Nutzung: nur fürs Trainerteam sichtbar
+    const nz = (await call('/api/spieler/links', { jar: trainer })).json.zugaenge as any[];
+    const anton = nz.find((z) => z.pid === 'p-a');
+    expect(anton).toMatchObject({ name: 'Anton A', angemeldet: true, push: 0, installiert: false });
+    expect(anton.geoeffnet).toBeGreaterThan(0);
+    expect(anton.zuletzt).toBeGreaterThan(0);
+    expect(anton.tage).toHaveLength(1);
+    await call('/api/spieler/stand?app=1', { jar: spieler });
+    expect(((await call('/api/spieler/links', { jar: trainer })).json.zugaenge as any[]).find((z) => z.pid === 'p-a').installiert).toBe(true);
+
     // Neuer Link: alter Link und alte Anmeldung gelten nicht mehr
     await call('/api/spieler/links', { method: 'POST', jar: trainer, body: { pid: 'p-a', name: 'Anton A' } });
     expect((await call('/api/spieler/stand', { jar: spieler })).status).toBe(401);
     expect((await fetch(base + pfad, { redirect: 'manual' })).headers.get('location')).toBe('/?link=ungueltig');
+    // Neuer Link: noch nicht geöffnet, frühere Tage bleiben
+    const neu = ((await call('/api/spieler/links', { jar: trainer })).json.zugaenge as any[]).find((z) => z.pid === 'p-a');
+    expect(neu).toMatchObject({ geoeffnet: null, angemeldet: false });
+    expect(neu.tage).toHaveLength(1);
 
     // Betreuer per Einladung
     const inv = await call('/api/einladungen', { method: 'POST', jar: trainer, body: { rolle: 'betreuer' } });

@@ -13,6 +13,7 @@ import { pdfSeitenZeichnen } from './pdfSeiten.js';
 import { WordFehler, wordZuPdf } from './wordPdf.js';
 import { KiFehler, KI_MODELL, type KiAnfrage, type PdfAnalyse } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
+import { aktivMerken, linkGeoeffnet, nutzungListe } from './nutzung.js';
 import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
 import { kalenderIcs } from './kalender.js';
 import { aenderungenErmitteln, beschreiben, gleich, lesen, setzen, type Schritt } from './protokoll.js';
@@ -313,8 +314,7 @@ export function createHandler(db: Db, cfg: Config) {
     // ---------- Spieler-Zugänge (persönliche Links) ----------
     if (path === '/api/spieler/links' && m === 'GET') {
       requireTrainer(req);
-      const rows = db.prepare("SELECT u.pid, u.name, (SELECT MAX(created_at) FROM zugangslinks z WHERE z.user_id = u.id) AS seit, (SELECT COUNT(*) FROM push_abos p WHERE p.user_id = u.id) AS push FROM users u WHERE u.role = 'spieler'").all();
-      return send(res, 200, { zugaenge: rows });
+      return send(res, 200, { zugaenge: nutzungListe(db) });
     }
     if (path === '/api/spieler/links' && m === 'POST') {
       requireTrainer(req);
@@ -335,12 +335,16 @@ export function createHandler(db: Db, cfg: Config) {
     if (path === '/api/spieler/stand' && m === 'GET') {
       const u = requireUser(req);
       if (u.role !== 'spieler' || !u.pid) throw new HttpError(403, 'Nur für Spieler.');
+      // Nur zählen, wenn die App sichtbar ist (die App fragt im Hintergrund nicht nach)
+      const q = new URL(req.url || '/', 'http://x').searchParams;
+      if (q.get('sichtbar') !== '0') aktivMerken(db, u.id, Date.now(), q.get('app') === '1');
       const t = tzDaten();
       return send(res, 200, { version: t.version, daten: spielerSicht(t.daten, u.pid), pid: u.pid });
     }
     if (path === '/api/spieler/aktion' && m === 'POST') {
       const u = requireUser(req);
       if (u.role !== 'spieler' || !u.pid) throw new HttpError(403, 'Nur für Spieler.');
+      aktivMerken(db, u.id);
       const b = await readJson(req);
       for (let versuch = 0; versuch < 3; versuch++) {
         const t = tzDaten();
@@ -812,6 +816,7 @@ export function createHandler(db: Db, cfg: Config) {
         // Persönlicher Spieler-Link: anmelden (ein Jahr) und zur Spieler-App
         const u = spielerLinkEinloesen(db, sl[1]);
         if (!u) { res.writeHead(302, { Location: '/?link=ungueltig' }); return res.end(); }
+        linkGeoeffnet(db, u.id);
         const sess = createSession(db, u.id, Date.now(), spielerSessionTage());
         // Kurze Zwischenseite statt direkter Weiterleitung: Das Anmelde-Cookie (SameSite=Strict) wird erst bei
         // einer Navigation von der eigenen Seite mitgeschickt – beim Antippen aus WhatsApp sonst nicht.

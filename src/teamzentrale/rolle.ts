@@ -46,7 +46,9 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
   `;
   document.head.appendChild(css);
   const laden = async () => {
-    const r = await fetch('/api/spieler/stand', { credentials: 'same-origin' });
+    // Für die App-Nutzung (nur fürs Trainerteam): sichtbar? als App vom Home-Bildschirm gestartet?
+    const app = window.matchMedia?.('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true;
+    const r = await fetch(`/api/spieler/stand?sichtbar=${document.hidden ? 0 : 1}&app=${app ? 1 : 0}`, { credentials: 'same-origin' });
     if (r.status === 401) { location.href = '/'; return; }
     const b = await r.json() as { daten: Obj; pid: string };
     anwenden(b.daten);
@@ -57,7 +59,11 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
   window.addEventListener('hashchange', () => { if (location.hash !== '#spielersicht') location.hash = 'spielersicht'; });
   await laden();
   // Andere Änderungen (Trainer, Mitspieler) regelmäßig holen – nicht, während jemand tippt
-  setInterval(() => { const a = document.activeElement; if (!a || !a.matches('input, textarea, select')) void laden(); }, 30_000);
+  setInterval(() => { const a = document.activeElement; if (!document.hidden && (!a || !a.matches('input, textarea, select'))) void laden(); }, 30_000);
+  // Offen gesagt: was das Trainerteam über die Nutzung sieht
+  const hinweisNutzung = () => { const ph = document.querySelector('#main .phone'); if (ph && !document.querySelector('.nutzung-hinweis')) ph.insertAdjacentHTML('afterend', '<p class="note nutzung-hinweis" style="max-width:620px;margin:14px auto 0;padding:0 6px;font-size:12px">Das Trainerteam sieht, ob und wann du 11Plan zuletzt genutzt hast, nicht was du dir anschaust.</p>'); };
+  new MutationObserver(hinweisNutzung).observe(document.getElementById('main') ?? document.body, { childList: true });
+  hinweisNutzung();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void laden(); });
 
   // Aktionen der Spielersicht abfangen und einzeln an den Server schicken
@@ -179,49 +185,124 @@ export function betreuerAnpassen() {
 // =====================================================================================================
 
 const neueLinks = new Map<string, string>();
-let zugaenge: Record<string, { seit: number | null; push: number }> = {};
+interface Nutzung { pid: string; name: string; seit: number | null; geoeffnet: number | null; angemeldet: boolean; zuletzt: number | null; tage: string[]; push: number; installiert: boolean }
+let zugaenge: Record<string, Nutzung> = {};
+const TAG = 86400000;
 
 async function zugaengeLaden() {
   const r = await fetch('/api/spieler/links', { credentials: 'same-origin' });
   if (!r.ok) return;
-  const b = await r.json() as { zugaenge: { pid: string; seit: number | null; push: number }[] };
-  zugaenge = Object.fromEntries(b.zugaenge.map((z) => [z.pid, { seit: z.seit, push: z.push }]));
+  const b = await r.json() as { zugaenge: Nutzung[] };
+  zugaenge = Object.fromEntries(b.zugaenge.map((z) => [z.pid, z]));
+  // Für „Offene Aufgaben“: Link seit mindestens 3 Tagen da, aber nie geöffnet
+  const jetzt = Date.now();
+  (window as unknown as { APP_NUTZUNG?: unknown }).APP_NUTZUNG = {
+    nichtGeoeffnet: aktiveSpieler().filter((p) => { const z = zugaenge[p.id]; return z?.seit && !z.geoeffnet && !z.angemeldet && jetzt - z.seit >= 3 * TAG; }).map((p) => p.name),
+  };
 }
 
+type Spieler = { id: string; name: string; pos: string; nr?: string };
+function aktiveSpieler(): Spieler[] {
+  const players = (global('players') ?? []) as Spieler[];
+  const aktiv = global('spielerAktiv') as ((p: Spieler) => boolean) | undefined;
+  return players.filter((p) => (typeof aktiv === 'function' ? aktiv(p) : true));
+}
+
+const datumKurz = (ms: number) => new Date(ms).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit' });
+function wannText(ms: number | null) {
+  if (!ms) return '–';
+  const h = new Date(); h.setHours(0, 0, 0, 0);
+  const tage = Math.floor((h.getTime() - new Date(ms).setHours(0, 0, 0, 0)) / TAG);
+  const uhr = new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return tage <= 0 ? `heute, ${uhr}` : tage === 1 ? `gestern, ${uhr}` : tage < 7 ? `vor ${tage} Tagen` : datumKurz(ms);
+}
+/** Ampel: grün aktiv ≤ 7 Tage, gelb 8–21 Tage, rot nie geöffnet oder länger weg, grau kein Link. */
+function ampel(z: Nutzung | undefined): ['gruen' | 'gelb' | 'rot' | 'grau', string] {
+  if (!z || !z.seit) return ['grau', 'noch kein Link'];
+  if (!z.geoeffnet && !z.angemeldet && !z.zuletzt) return ['rot', 'Link noch nicht geöffnet'];
+  if (!z.zuletzt) return ['gruen', 'angemeldet (vor Beginn der Messung)'];
+  const tage = (Date.now() - z.zuletzt) / TAG;
+  return tage <= 7 ? ['gruen', 'aktiv'] : tage <= 21 ? ['gelb', `seit ${Math.floor(tage)} Tagen nicht da`] : ['rot', `seit ${Math.floor(tage)} Tagen nicht da`];
+}
+/** 28 Kästchen, rechts heute. */
+function tagePunkte(z: Nutzung | undefined) {
+  const set = new Set(z?.tage ?? []), out: string[] = [];
+  for (let i = 27; i >= 0; i--) {
+    const d = new Date(Date.now() - i * TAG), iso = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin' }).format(d);
+    out.push(`<i class="${set.has(iso) ? 'an' : ''}" title="${d.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}${set.has(iso) ? ': aktiv' : ''}"></i>`);
+  }
+  return `<span class="nz-tage" aria-label="an ${set.size} von 28 Tagen aktiv">${out.join('')}</span>`;
+}
+function linkFeld(p: Spieler) {
+  const l = neueLinks.get(p.id); if (!l) return '';
+  const text = `Hallo ${p.name.split(' ')[0]}, hier ist dein persönlicher Zugang zu 11Plan (Termine, Zu- und Absagen, Dienste, Fahrgemeinschaften): ${l}\nAm besten öffnen und auf dem Handy „Zum Home-Bildschirm“ hinzufügen. Bitte nicht weitergeben.`;
+  return `<span class="zg-link"><input type="text" readonly value="${esc(l)}" aria-label="Link für ${esc(p.name)}"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Per WhatsApp</a></span>`;
+}
+const linkKnoepfe = (p: Spieler, z: Nutzung | undefined) => `<span class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost small" data-zg="${esc(p.id)}" data-zgname="${esc(p.name)}">${z?.seit ? 'Neuer Link' : 'Link erzeugen'}</button>${z?.seit ? `<button type="button" class="ib" data-zgsperren="${esc(p.id)}" title="Zugang sperren" aria-label="Zugang sperren">✕</button>` : ''}</span>`;
+
+function nutzungListe(): string {
+  const ps = aktiveSpieler(), Z = ps.map((p) => ({ p, z: zugaenge[p.id], a: ampel(zugaenge[p.id]) }));
+  const mitLink = Z.filter((x) => x.z?.seit).length, angemeldet = Z.filter((x) => x.z && (x.z.geoeffnet || x.z.angemeldet || x.z.zuletzt)).length;
+  const woche = Z.filter((x) => x.z?.zuletzt && Date.now() - x.z.zuletzt <= 7 * TAG).length, nie = Z.filter((x) => x.a[0] === 'rot' && !x.z?.geoeffnet && !x.z?.zuletzt).length;
+  const ord = { rot: 0, gelb: 1, grau: 2, gruen: 3 } as const;
+  Z.sort((a, b) => ord[a.a[0]] - ord[b.a[0]] || a.p.name.localeCompare(b.p.name));
+  const kachel = (v: number | string, l: string, cls = '') => `<div class="tile ${cls}"><span class="note">${l}</span><div class="v num">${v}</div></div>`;
+  return `<div class="tiles nz-kacheln">${kachel(`${angemeldet} / ${ps.length}`, 'angemeldet')}${kachel(woche, 'aktiv in den letzten 7 Tagen')}${kachel(nie, 'Link noch nicht geöffnet', nie ? 'warn' : '')}${kachel(ps.length - mitLink, 'noch kein Link')}${kachel(Z.filter((x) => x.z?.push).length, 'mit Benachrichtigungen')}</div>
+    <div class="card"><p class="sub" style="margin-top:0">Jeder Spieler bekommt einen persönlichen Link ohne Passwort, z. B. per WhatsApp. „Neuer Link“ macht den alten ungültig (z. B. bei neuem Handy oder wenn ein Link weitergegeben wurde). Gemessen wird nur, ob und wann jemand die App nutzt, nicht was er sich anschaut. Nur das Trainerteam sieht das.</p>
+    <div class="scroll"><table class="nz-tab"><thead><tr><th>Spieler</th><th>Status</th><th>Link erzeugt</th><th>Erstmals geöffnet</th><th>Zuletzt aktiv</th><th>Aktive Tage (4 Wochen)</th><th title="Benachrichtigungen">🔔</th><th title="Als App auf dem Handy installiert">📱</th><th></th></tr></thead><tbody>
+    ${Z.map(({ p, z, a }) => `<tr class="nz-zeile ${a[0]}"><td><a href="#spieler" data-spieler="${esc(p.id)}"><b>${esc(p.name)}</b></a>${linkFeld(p)}</td><td><span class="nz-ampel ${a[0]}"></span>${esc(a[1])}</td>
+      <td class="num">${z?.seit ? datumKurz(z.seit) : '–'}</td><td class="num">${z?.geoeffnet ? wannText(z.geoeffnet) : z?.angemeldet ? 'vor Messbeginn' : '–'}</td><td class="num">${wannText(z?.zuletzt ?? null)}</td>
+      <td>${z?.seit || z?.tage.length ? `${tagePunkte(z)} <span class="note">${z?.tage.length ?? 0}</span>` : '–'}</td><td>${z?.push ? '✓' : ''}</td><td>${z?.installiert ? '✓' : ''}</td><td>${linkKnoepfe(p, z)}</td></tr>`).join('')}
+    </tbody></table></div></div>`;
+}
+function nutzungProfil(pid: string): string {
+  const p = aktiveSpieler().find((x) => x.id === pid) ?? ((global('players') ?? []) as Spieler[]).find((x) => x.id === pid);
+  if (!p) return '';
+  const z = zugaenge[pid], a = ampel(z);
+  return `<div class="card nz-profil"><div class="row between"><h3 style="margin:0">App-Nutzung</h3><span class="note">nur für das Trainerteam sichtbar</span></div>
+    <div class="nz-profil-zeile"><span><span class="nz-ampel ${a[0]}"></span><b>${esc(a[1])}</b></span>
+      <span class="note">Link erzeugt: ${z?.seit ? datumKurz(z.seit) : '–'} · erstmals geöffnet: ${z?.geoeffnet ? wannText(z.geoeffnet) : z?.angemeldet ? 'vor Messbeginn' : '–'} · zuletzt aktiv: ${wannText(z?.zuletzt ?? null)} · Benachrichtigungen ${z?.push ? 'an' : 'aus'} · App ${z?.installiert ? 'installiert' : 'nicht installiert'}</span></div>
+    <div class="nz-profil-zeile"><span class="note">Aktive Tage in den letzten 4 Wochen: <b>${z?.tage.length ?? 0}</b></span>${tagePunkte(z)}</div>
+    <div class="nz-profil-zeile">${linkKnoepfe(p, z)}${linkFeld(p)}<a class="note" href="#kader" data-kz="kTab:nutzung">Alle Spieler ansehen ›</a></div></div>`;
+}
+
+async function linkKlick(t: HTMLElement) {
+  if (t.dataset.zg) {
+    if (zugaenge[t.dataset.zg]?.seit && !(await frage('Neuen Link erzeugen? Der bisherige Link gilt dann nicht mehr, der Spieler muss den neuen öffnen.', { ja: 'Neuer Link' }))) return;
+    const r = await fetch('/api/spieler/links', { method: 'POST', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ pid: t.dataset.zg, name: t.dataset.zgname }) });
+    const b = await r.json() as { link?: string; fehler?: string };
+    if (!b.link) { hinweis(b.fehler || 'Link konnte nicht erzeugt werden.'); return; }
+    neueLinks.set(t.dataset.zg, b.link);
+    if (navigator.clipboard) void navigator.clipboard.writeText(b.link).then(() => hinweis('Link kopiert. Jetzt z. B. per WhatsApp schicken.')).catch(() => {});
+  } else if (t.dataset.zgsperren) {
+    if (!(await frage('Zugang sperren? Der Spieler kommt mit seinem Link nicht mehr hinein.', { ja: 'Sperren', gefahr: true }))) return;
+    await fetch(`/api/spieler/links/${encodeURIComponent(t.dataset.zgsperren)}`, { method: 'DELETE', headers: HEADERS, credentials: 'same-origin' });
+    neueLinks.delete(t.dataset.zgsperren);
+  }
+  await zugaengeLaden();
+  document.querySelectorAll('[data-nutzung11]').forEach((el) => { (el as HTMLElement).dataset.html = ''; });
+  zugaengeKarte();
+}
+document.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-nutzung11] [data-zg], [data-nutzung11] [data-zgsperren]'); if (!t) return;
+  e.preventDefault(); void linkKlick(t);
+});
+
+/** Füllt den Reiter „App-Nutzung“ und die Karte im Spielerprofil. */
 function zugaengeKarte() {
-  if (location.hash !== '#kader') return;
-  const main = document.getElementById('main');
-  if (!main || main.querySelector('.zugaenge')) return;
-  const players = (global('players') ?? []) as { id: string; name: string; pos: string }[];
-  const karte = document.createElement('details');
-  karte.className = 'card zugaenge';
-  if (neueLinks.size) karte.open = true;
-  const mit = players.filter((p) => zugaenge[p.id]?.seit).length;
-  karte.innerHTML = `<summary><b>Spieler-Zugänge</b> <span class="note">· ${mit} von ${players.length} haben einen Link · ${Object.values(zugaenge).filter((z) => z.push).length} mit Benachrichtigungen</span></summary>
-    <p class="sub">Jeder Spieler bekommt einen persönlichen Link (ohne Passwort), z. B. per WhatsApp. Damit sieht er nur seine Spieler-App: Termine, Zu- und Absage, Abwesenheiten, Dienste, Fahrgemeinschaft. Wird ein Link weitergegeben: „Neuer Link“ – der alte gilt dann nicht mehr.</p>
-    <div class="zg-liste">${players.map((p) => { const z = zugaenge[p.id], l = neueLinks.get(p.id);
-      const text = `Hallo ${p.name.split(' ')[0]}, hier ist dein persönlicher Zugang zu 11Plan (Termine, Zu- und Absagen, Dienste, Fahrgemeinschaften): ${l}\nAm besten öffnen und auf dem Handy „Zum Home-Bildschirm“ hinzufügen. Bitte nicht weitergeben.`;
-      return `<div class="zg"><span class="posb">${esc(p.pos || '')}</span><span><b>${esc(p.name)}</b><span class="note">${z?.seit ? ` · Link seit ${new Date(z.seit).toLocaleDateString('de-DE')}${z.push ? ' · 🔔' : ''}` : ' · noch kein Link'}</span>
-        ${l ? `<span class="zg-link"><input type="text" readonly value="${esc(l)}" aria-label="Link für ${esc(p.name)}"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Per WhatsApp</a></span>` : ''}</span>
-        <span class="row" style="gap:6px;flex-wrap:nowrap"><button class="btn ghost small" data-zg="${esc(p.id)}" data-zgname="${esc(p.name)}">${z?.seit ? 'Neuer Link' : 'Link erzeugen'}</button>${z?.seit ? `<button class="ib" data-zgsperren="${esc(p.id)}" title="Zugang sperren" aria-label="Zugang sperren">✕</button>` : ''}</span></div>`; }).join('')}</div>`;
-  const kopf = main.querySelector('.head');
-  if (kopf) kopf.after(karte); else main.prepend(karte);
-  karte.addEventListener('click', async (e) => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>('[data-zg],[data-zgsperren]'); if (!t) return;
-    if (t.dataset.zg) {
-      if (zugaenge[t.dataset.zg]?.seit && !(await frage('Neuen Link erzeugen? Der bisherige Link gilt dann nicht mehr.', { ja: 'Neuer Link' }))) return;
-      const r = await fetch('/api/spieler/links', { method: 'POST', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ pid: t.dataset.zg, name: t.dataset.zgname }) });
-      const b = await r.json() as { link?: string; fehler?: string };
-      if (!b.link) { hinweis(b.fehler || 'Link konnte nicht erzeugt werden.'); return; }
-      neueLinks.set(t.dataset.zg, b.link);
-      if (navigator.clipboard) void navigator.clipboard.writeText(b.link).catch(() => {});
-    } else if (t.dataset.zgsperren) {
-      if (!(await frage('Zugang sperren? Der Spieler kommt mit seinem Link nicht mehr hinein.', { ja: 'Sperren', gefahr: true }))) return;
-      await fetch(`/api/spieler/links/${encodeURIComponent(t.dataset.zgsperren)}`, { method: 'DELETE', headers: HEADERS, credentials: 'same-origin' });
-      neueLinks.delete(t.dataset.zgsperren);
+  const main = document.getElementById('main'); if (!main) return;
+  const liste = main.querySelector<HTMLElement>('[data-nutzung11="liste"]');
+  if (liste) { const h = nutzungListe(); if (liste.dataset.html !== h) { liste.dataset.html = h; liste.innerHTML = h; } }
+  if (location.hash === '#spieler') {
+    const pid = String(state().spieler || ((global('players') ?? []) as Spieler[])[0]?.id || '');
+    let box = main.querySelector<HTMLElement>('[data-nutzung11]:not([data-nutzung11="liste"])');
+    if (!box || box.dataset.nutzung11 !== pid) {
+      box?.remove();
+      const kopf = main.querySelector('.head'); if (!kopf) return;
+      box = document.createElement('div'); box.dataset.nutzung11 = pid; kopf.after(box);
     }
-    await zugaengeLaden(); karte.remove(); zugaengeKarte();
-  });
+    const h = nutzungProfil(pid); if (box.dataset.html !== h) { box.dataset.html = h; box.innerHTML = h; }
+  }
 }
 
 // =====================================================================================================
@@ -309,13 +390,20 @@ function teamKarte() {
 export async function trainerZugaenge() {
   const css = document.createElement('style');
   css.textContent = `
-    .zugaenge summary { cursor: pointer; }
-    .zg-liste { display: grid; gap: 4px; }
-    .zg { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line); }
-    .zg-link { display: flex; gap: 6px; margin-top: 4px; } .zg-link input { flex: 1; font-size: 12px; }
+    .zg-link { display: flex; gap: 6px; margin-top: 4px; } .zg-link input { flex: 1; font-size: 12px; min-width: 160px; }
+    .nz-kacheln { margin-bottom: 14px; } .nz-kacheln .tile.warn .v { color: var(--game); }
+    .nz-tab td { vertical-align: middle; } .nz-tab td:first-child { min-width: 170px; }
+    .nz-ampel { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 7px; vertical-align: 0; background: var(--line); }
+    .nz-ampel.gruen { background: #2e9d5b; } .nz-ampel.gelb { background: #e0a526; } .nz-ampel.rot { background: var(--game); }
+    .nz-tage { display: inline-grid; grid-template-columns: repeat(28, 7px); gap: 2px; vertical-align: middle; }
+    .nz-tage i { width: 7px; height: 12px; border-radius: 2px; background: var(--line); } .nz-tage i.an { background: var(--accent); }
+    .nz-profil { display: grid; gap: 10px; margin-bottom: 14px; } .nz-profil-zeile { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
   `;
   document.head.appendChild(css);
   await Promise.all([zugaengeLaden(), teamLaden()]);
+  neuZeichnen(); // Aufgabe „Link noch nicht geöffnet“ im Dashboard
+  // Nutzung alle 5 Minuten neu holen, solange die Seite offen ist
+  setInterval(() => { if (!document.hidden) void zugaengeLaden().then(() => { document.querySelectorAll<HTMLElement>('[data-nutzung11]').forEach((el) => { el.dataset.html = ''; }); zugaengeKarte(); }); }, 5 * 60_000);
   const karten = () => { zugaengeKarte(); teamKarte(); };
   let geplant = false;
   new MutationObserver(() => { if (geplant) return; geplant = true; requestAnimationFrame(() => { geplant = false; karten(); }); }).observe(document.body, { childList: true, subtree: true });

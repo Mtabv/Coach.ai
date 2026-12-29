@@ -142,6 +142,15 @@ const MIGRATIONS: string[] = [
      gruppe INTEGER,
      created_at TEXT NOT NULL DEFAULT (datetime('now'))
    );`,
+  // App-Nutzung der Spieler (nur fürs Trainerteam): Link zum ersten Mal geöffnet, zuletzt aktiv, Tage mit Nutzung.
+  `ALTER TABLE zugangslinks ADD COLUMN eingeloest_at INTEGER;
+   ALTER TABLE users ADD COLUMN zuletzt_aktiv INTEGER;
+   ALTER TABLE users ADD COLUMN app_installiert INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE spieler_tage (
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     tag TEXT NOT NULL,
+     PRIMARY KEY (user_id, tag)
+   );`,
 ];
 
 export function openDb(file: string): Db {
