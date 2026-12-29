@@ -154,6 +154,11 @@ describe('Motivations-Banner', () => {
     d = spielerAktion(d, 'p-b', { typ: 'motivationDabei', id: 'm1' });
     expect(Object.keys((d.state!.motivationDabei as Record<string, object>).m1)).toEqual(['p-b']);
   });
+  it('ohne Einstellung ist das Start-Banner an', () => {
+    expect(spielerSicht(stand(), 'p-a').state!.motivation).toMatchObject({ id: 'm-start', titel: 'Klassenerhalt. Jetzt.', dabei: false });
+    const d = spielerAktion(stand(), 'p-a', { typ: 'motivationDabei', id: 'm-start' });
+    expect(spielerSicht(d, 'p-a').state!.motivation).toMatchObject({ dabei: true });
+  });
   it('altes oder ausgeschaltetes Banner lässt sich nicht bestätigen', () => {
     expect(() => spielerAktion(mit(true), 'p-a', { typ: 'motivationDabei', id: 'alt' })).toThrow();
     expect(() => spielerAktion(mit(false), 'p-a', { typ: 'motivationDabei', id: 'm1' })).toThrow();

@@ -127,6 +127,26 @@ export function motivationSpieler(pid: string, daten: Obj, anwenden: (d: Obj) =>
 
 // ------------------------------------------------------------------------------- Trainerteam
 
+/** Ohne eigene Einstellung ist das Start-Banner an (gleich wie MOTIVATION_START in server/src/rollen.ts). */
+const MOTIVATION_START: Motivation = { id: 'm-start', aktiv: true, ...MOTIVATION_STANDARD };
+const aktuell = (): Motivation => ({ ...MOTIVATION_START, ...((state().motivation as Motivation | undefined) ?? {}) });
+
+/** Spielersicht (Vorschau) für das Trainerteam: Hinweis auf das Banner mit Vorschau. */
+export function motivationVorschauLeiste() {
+  if (location.hash !== '#spielersicht') return;
+  const main = document.getElementById('main'), ziel = main?.querySelector('.phone');
+  if (!main || !ziel || main.querySelector('.mo-leiste')) return;
+  css();
+  const m = aktuell();
+  const l = document.createElement('div'); l.className = 'card mo-leiste';
+  l.style.cssText = 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px';
+  l.innerHTML = `<span>🔥 <b>Motivations-Banner</b> <span class="note">· ${m.aktiv ? `an: „${esc(m.titel)}“ – erscheint beim Öffnen der Spieler-App` : 'aus'}</span></span>
+    <span class="row" style="gap:6px;margin-left:auto"><button class="btn small" data-mobanner="1">👁 Banner ansehen</button><a class="btn small ghost" href="#einstellungen" data-moeinst="1">Ändern</a></span>`;
+  ziel.before(l);
+  l.querySelector('[data-mobanner]')!.addEventListener('click', () => bannerZeigen(aktuell(), 'Max'));
+  l.querySelector('[data-moeinst]')!.addEventListener('click', () => { state().setTab = 'spieler'; });
+}
+
 const neueId = () => 'm' + Date.now().toString(36);
 
 function bildVerkleinern(datei: File): Promise<string> {
@@ -152,7 +172,7 @@ export function motivationKarte(aktiveSpieler: () => { id: string; name: string 
   const tabs = main.querySelector(':scope > .tabs'); if (!tabs) return;
   css();
   const st = state();
-  const m: Motivation = { id: '', aktiv: false, ...MOTIVATION_STANDARD, ...((st.motivation as Motivation | undefined) ?? {}) };
+  const m: Motivation = { ...MOTIVATION_START, ...((st.motivation as Motivation | undefined) ?? {}) };
   const dabei = ((st.motivationDabei as Obj | undefined)?.[m.id] ?? {}) as Record<string, string>;
   const ps = aktiveSpieler(), ja = ps.filter((p) => dabei[p.id]), nein = ps.filter((p) => !dabei[p.id]);
   const k = document.createElement('details');
@@ -174,7 +194,7 @@ export function motivationKarte(aktiveSpieler: () => { id: string; name: string 
       ${nein.length ? `<p class="note" style="margin:8px 0 0">Noch nicht: ${nein.map((p) => esc(p.name)).join(', ')}</p>` : ''}</div>` : ''}`;
   tabs.after(k);
   const schreiben = (aend: Partial<Motivation>) => {
-    const s = state(), alt = { id: '', aktiv: false, ...MOTIVATION_STANDARD, ...((s.motivation as Motivation | undefined) ?? {}) };
+    const s = state(), alt = { ...MOTIVATION_START, ...((s.motivation as Motivation | undefined) ?? {}) };
     s.motivation = { ...alt, ...aend };
   };
   const neuZeichnen = () => { k.remove(); motivationKarte(aktiveSpieler); };
@@ -193,7 +213,7 @@ export function motivationKarte(aktiveSpieler: () => { id: string; name: string 
   k.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-moaktion]'); if (!b) return;
     const a = b.dataset.moaktion;
-    if (a === 'vorschau') bannerZeigen({ id: 'vorschau', aktiv: true, ...MOTIVATION_STANDARD, ...((state().motivation as Motivation | undefined) ?? {}) }, 'Max');
+    if (a === 'vorschau') bannerZeigen({ ...MOTIVATION_START, ...((state().motivation as Motivation | undefined) ?? {}) }, 'Max');
     else if (a === 'wappen') { const s = state().motivation as Obj | undefined; if (s) delete s.bild; neuZeichnen(); }
     else if (a === 'neu') {
       if (!(await frage('Als neues Banner starten? Alle Spieler sehen es beim nächsten Öffnen der App wieder und können erneut „dabei“ drücken. Der Zähler beginnt bei 0.', { ja: 'Neu starten' }))) return;

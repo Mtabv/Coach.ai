@@ -9,7 +9,7 @@
 import { fragenPruefen } from './fragen';
 import { frage } from './dialog';
 import { mitteilen } from './loeschen';
-import { motivationKarte, motivationSpieler } from './motivation';
+import { motivationKarte, motivationSpieler, motivationVorschauLeiste } from './motivation';
 
 type Obj = Record<string, unknown>;
 export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler' | 'vorstand'; pid: string | null; name: string; vorschau?: boolean }
@@ -596,7 +596,7 @@ export async function trainerZugaenge() {
   neuZeichnen(); // Aufgabe „Link noch nicht geöffnet“ im Dashboard
   // Nutzung alle 5 Minuten neu holen, solange die Seite offen ist
   setInterval(() => { if (!document.hidden) void Promise.all([zugaengeLaden(), dossierLeserLaden()]).then(() => { neuZeichnen(); document.querySelectorAll<HTMLElement>('[data-nutzung11]').forEach((el) => { el.dataset.html = ''; }); zugaengeKarte(); }); }, 5 * 60_000);
-  const karten = () => { zugaengeKarte(); teamKarte(); motivationKarte(aktiveSpieler); };
+  const karten = () => { zugaengeKarte(); teamKarte(); motivationKarte(aktiveSpieler); motivationVorschauLeiste(); };
   let geplant = false;
   new MutationObserver(() => { if (geplant) return; geplant = true; requestAnimationFrame(() => { geplant = false; karten(); }); }).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('hashchange', () => setTimeout(karten, 30));

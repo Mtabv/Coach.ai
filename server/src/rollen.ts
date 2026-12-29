@@ -99,7 +99,9 @@ export function spielerSicht(daten: Daten, pid: string): Daten {
   return out;
 }
 
-const motivationAktiv = (st: Obj): Obj | null => (isObj(st.motivation) && st.motivation.aktiv === true && typeof st.motivation.id === 'string' ? st.motivation : null);
+/** Solange das Trainerteam nichts eingestellt hat, ist das Start-Banner an (gleiche Texte wie in src/teamzentrale/motivation.ts). */
+export const MOTIVATION_START: Obj = { id: 'm-start', aktiv: true, titel: 'Klassenerhalt. Jetzt.', text: 'Jeder Punkt zählt – und jeder von uns. Wir halten die Klasse. Gemeinsam.', knopf: 'Jawohl, ich bin dabei!', danke: 'Stark, {vorname}! Wir halten die Klasse. 💪' };
+const motivationAktiv = (st: Obj): Obj | null => { const m = isObj(st.motivation) ? st.motivation : MOTIVATION_START; return m.aktiv === true && typeof m.id === 'string' ? m : null; };
 const motivationDabei = (st: Obj, id: string): Obj => { const d = isObj(st.motivationDabei) ? st.motivationDabei : {}; return isObj(d[id]) ? d[id] as Obj : {}; };
 
 // ---------------------------------------------------------------- Hilfen für Dienste und Abwesenheiten
