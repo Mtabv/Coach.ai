@@ -167,7 +167,7 @@ const VORSTAND_SEITEN = ['kalender', 'einheit', 'dossiers', 'kader', 'analytics'
 /** Bedienelemente, die der Vorstand benutzen darf: nur Ansicht wechseln, blättern, filtern, herunterladen. */
 const VS_ERLAUBT = [
   '[data-kz]', '[data-zurueck11]', '[data-suche11]', '.suche11', '[data-cal]', '[data-wk]', '[data-mon]', '#absbox', '#evbox', '[data-open]',
-  '[data-atab]', '[data-comp]', '#anap', '[id^=cmp-]', '[data-anap]', '[data-cmp]', '[data-kzus]', '[data-ksort]', '#mb-monat', '[data-mbcsv]', '[data-mbdruck]',
+  '[data-atab]', '[data-comp]', '#anap', '[id^=cmp-]', '[data-anap]', '[data-cmp]', '[data-kzus]', '[data-ksort]', '#mb-monat', '#mb-von', '#mb-bis', '[data-mbpreset]', '[data-mbcsv]', '[data-mbdruck]',
   '[data-anatab]', '[data-period]', '[data-zeitraum]', 'summary', '.dlg-hg button',
 ].join(',');
 /** Reine Änderungsknöpfe: beim Vorstand ausgeblendet. */
