@@ -56,34 +56,47 @@ function monateIn(von, bis) {
   return out;
 }
 /** Auswertung für einen Zeitraum (von, bis: JJJJ-MM-TT) aus Kalender, Anwesenheit und Spielberichten. */
-function berichtFuer(von, bis) {
+/** arten: welche Spiele zählen ({liga, pokal, test}); ohne Angabe alle (so wird je Monat freigegeben). */
+function berichtFuer(von, bis, arten) {
   const drin = e => e.date >= von && e.date <= bis && e.date < TODAY;
-  const trs = trainings().filter(drin), gs = games().filter(g => drin(g) && gespielt(g));
-  const zeile = new Map();
-  const Z = p => { if (!zeile.has(p.id)) zeile.set(p.id, { pid: p.id, name: p.name, nr: p.nr || '', pos: p.pos || '', tr: { moeglich: 0, da: 0, ab: 0, gruende: {} }, sp: { kader: 0, start: 0, ein: 0, aus: 0, min: 0, tore: 0 } }); return zeile.get(p.id); };
+  const trs = trainings().filter(drin), gs = games().filter(g => drin(g) && gespielt(g) && (!arten || arten[g.kind || 'liga']));
+  const zeile = new Map(), wochen = new Map();
+  const leer = p => ({ pid: p.id, name: p.name, nr: p.nr || '', pos: p.pos || '', tr: { moeglich: 0, da: 0, ab: 0, gruende: {} }, sp: { kader: 0, start: 0, ein: 0, aus: 0, min: 0, tore: 0 } });
+  // Woche (Montag bis Sonntag) eines Termins, mit eigener Zeile je Spieler
+  const W = iso => { const mo = mondayOf(iso); if (!wochen.has(mo)) wochen.set(mo, { mo, so: addDays(mo, 6), kw: KW(mo), trainings: [], spiele: [], zeilen: new Map() }); return wochen.get(mo); };
+  let wo = null;
+  // Gesamtzeile und Wochenzeile gemeinsam hochzählen
+  const plus = (p, f) => { if (!zeile.has(p.id)) zeile.set(p.id, leer(p)); f(zeile.get(p.id)); if (wo) { if (!wo.zeilen.has(p.id)) wo.zeilen.set(p.id, leer(p)); f(wo.zeilen.get(p.id)); } };
   const trainingsListe = trs.map(t => {
+    wo = W(t.date); wo.trainings.push(t.id);
     const a = attendance(t), erfasst = !!(state.att && state.att[t.id] && Object.keys(state.att[t.id]).length);
-    a.yes.forEach(p => { const z = Z(p); z.tr.moeglich++; z.tr.da++; });
-    a.no.forEach(([p, why]) => { const z = Z(p); z.tr.moeglich++; z.tr.ab++; const k = grundKat(why); z.tr.gruende[k] = (z.tr.gruende[k] || 0) + 1; });
+    a.yes.forEach(p => plus(p, z => { z.tr.moeglich++; z.tr.da++; }));
+    a.no.forEach(([p, why]) => { const k = grundKat(why); plus(p, z => { z.tr.moeglich++; z.tr.ab++; z.tr.gruende[k] = (z.tr.gruende[k] || 0) + 1; }); });
     return { id: t.id, date: t.date, time: t.time, da: a.yes.length, ab: a.no.length, erfasst };
   });
   // Wer im Spielbericht von fussball.de steht, zählt – auch ohne passenden Kaderspieler (eigene Zeile mit dem Namen laut Spielbericht)
   const fremd = new Map();
   const fd = n => { if (!n) return null; const p = findPlayer(n); if (p) return p; const k = String(n).trim(); if (!fremd.has(k)) fremd.set(k, { id: 'fd:' + k, name: k }); return fremd.get(k); };
   const spieleListe = gs.map(g => {
+    wo = W(g.date);
     const lu = REAL.lineups[g.id], tl = (REAL.timeline[g.id] || []).filter(x => x.own);
     const wechsel = [];
     if (lu) { const outs = Object.fromEntries((lu.subs || []).map(x => [x.out, x.min]));
-      lu.xi.forEach(n => { const p = fd(n); if (!p) return; const z = Z(p); z.sp.kader++; z.sp.start++; z.sp.min += Math.min(90, outs[n] ?? 90); if (outs[n] != null) z.sp.aus++; });
-      lu.bench.forEach(n => { const p = fd(n); if (p) Z(p).sp.kader++; });
-      (lu.subs || []).forEach(x => { const p = fd(x.inn); if (p) { const z = Z(p); z.sp.ein++; z.sp.min += Math.max(0, 90 - Math.min(90, x.min)); }
+      lu.xi.forEach(n => { const p = fd(n); if (!p) return; const m = Math.min(90, outs[n] ?? 90), raus = outs[n] != null; plus(p, z => { z.sp.kader++; z.sp.start++; z.sp.min += m; if (raus) z.sp.aus++; }); });
+      lu.bench.forEach(n => { const p = fd(n); if (p) plus(p, z => { z.sp.kader++; }); });
+      (lu.subs || []).forEach(x => { const p = fd(x.inn); if (p) { const m = Math.max(0, 90 - Math.min(90, x.min)); plus(p, z => { z.sp.ein++; z.sp.min += m; }); }
         const pi = findPlayer(x.inn), po = findPlayer(x.out); wechsel.push(`${x.min}′ ${pi ? pi.name : x.inn} für ${po ? po.name : x.out}`); }); }
-    const tore = tl.map(x => { const p = findPlayer(x.who) || fremd.get(String(x.who || '').trim()); if (p) Z(p).sp.tore++; return `${x.min}′ ${p ? p.name : (x.who || '?')}`; });
-    return { id: g.id, date: g.date, titel: gameTitle(g), comp: g.comp || '', kind: g.kind || '', res: g.res || '', aufstellung: !!lu, tore, wechsel };
+    const tore = tl.map(x => { const p = findPlayer(x.who) || fremd.get(String(x.who || '').trim()); if (p) plus(p, z => { z.sp.tore++; }); return `${x.min}′ ${p ? p.name : (x.who || '?')}`; });
+    const sp = { id: g.id, date: g.date, titel: gameTitle(g), comp: g.comp || '', kind: g.kind || '', res: g.res || '', aufstellung: !!lu, tore, wechsel };
+    wo.spiele.push(sp);
+    return sp;
   });
-  const spieler = [...zeile.values()].filter(z => z.tr.moeglich || z.sp.kader || z.sp.tore)
-    .map(z => ({ ...z, quote: z.tr.moeglich ? Math.round(z.tr.da / z.tr.moeglich * 100) : null }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+  wo = null;
+  const quote = z => ({ ...z, quote: z.tr.moeglich ? Math.round(z.tr.da / z.tr.moeglich * 100) : null });
+  const nachName = (a, b) => a.name.localeCompare(b.name);
+  const wochenListe = [...wochen.values()].sort((a, b) => a.mo.localeCompare(b.mo))
+    .map(w => ({ mo: w.mo, so: w.so, kw: w.kw, trainings: w.trainings.length, spiele: w.spiele, spieler: [...w.zeilen.values()].filter(z => z.tr.moeglich || z.sp.kader || z.sp.tore).map(quote).sort(nachName) }));
+  const spieler = [...zeile.values()].filter(z => z.tr.moeglich || z.sp.kader || z.sp.tore).map(quote).sort(nachName);
   const hinweise = [];
   const nichtErfasst = trainingsListe.filter(t => !t.erfasst);
   if (nichtErfasst.length) hinweise.push(`${nichtErfasst.length} von ${trainingsListe.length} Trainings ohne kontrollierte Anwesenheit (${nichtErfasst.map(t => fmt(t.date)).join(', ')}): Dort zählt, wer nicht abgesagt hat, als anwesend.`);
@@ -91,7 +104,7 @@ function berichtFuer(von, bis) {
   if (ohneAuf.length) hinweise.push(`${ohneAuf.length} Spiel${ohneAuf.length > 1 ? 'e' : ''} ohne Aufstellung im Spielbericht (${ohneAuf.map(g => fmt(g.date) + ' ' + g.titel).join(', ')}): Einsätze und Minuten fehlen dort.`);
   const ganzerMonat = von.slice(8) === '01' && bis === monatsEnde(von.slice(0, 7));
   return { von, bis, ...(ganzerMonat ? { monat: von.slice(0, 7) } : {}), titel: ganzerMonat ? monatName(von.slice(0, 7)) : `${datumLang(von)} – ${datumLang(bis)}`,
-    mannschaft: `${REAL.team.name || 'TSG'} · ${REAL.team.short || ''}`, erstellt: new Date().toISOString(), trainings: trainingsListe, spiele: spieleListe, spieler, hinweise };
+    mannschaft: `${REAL.team.name || 'TSG'} · ${REAL.team.short || ''}`, erstellt: new Date().toISOString(), trainings: trainingsListe, spiele: spieleListe, spieler, wochen: wochenListe, hinweise };
 }
 /** Bericht für einen Monat (JJJJ-MM): das ist, was das Trainerteam freigibt. */
 const monatsBericht = mon => berichtFuer(mon + '-01', monatsEnde(mon));
@@ -106,21 +119,37 @@ function freigabeStand(von, bis) {
 const freigabeText = st => st.length && st.every(y => y.status === 'frei')
   ? `Vom Trainerteam freigegeben (${st.map(y => `${monatName(y.monat)} am ${new Date(y.x.am).toLocaleDateString('de-DE')}`).join(', ')})`
   : `Achtung: Der Zeitraum umfasst Daten, die noch nicht vom Trainerteam freigegeben sind${st.some(y => y.status !== 'frei') ? ` (${st.filter(y => y.status !== 'frei').map(y => monatName(y.monat) + (y.status === 'geaendert' ? ', seit der Freigabe geändert' : '')).join('; ')})` : ''}. Stand ${new Date().toLocaleDateString('de-DE')}.`;
+const BT_KOPF = '<tr><th>Spieler</th><th class="num" title="Trainings, bei denen er im Kader war">Trainings</th><th class="num">da</th><th class="num">abgesagt</th><th class="num">Quote</th><th>Gründe der Absagen</th><th class="num" title="Im Spielberichtsbogen">Kader</th><th class="num">Startelf</th><th class="num">ein&shy;gewechselt</th><th class="num">aus&shy;gewechselt</th><th class="num">Minuten</th><th class="num">Tore</th></tr>';
+const btZeile = (z, ohneSpiel) => `<tr><td><b>${esc(z.name)}</b></td><td class="num">${z.tr.moeglich}</td><td class="num">${z.tr.da}</td><td class="num">${z.tr.ab}</td>
+    <td class="num"><b>${z.quote == null ? '–' : z.quote + ' %'}</b></td><td class="note">${GRUND_KATS.filter(k => z.tr.gruende[k]).map(k => `${k} ${z.tr.gruende[k]}`).join(', ') || ''}</td>
+    ${ohneSpiel ? '<td class="num note" colspan="6">kein Spiel</td>' : `<td class="num">${z.sp.kader ? '✓' + (z.sp.kader > 1 ? ' ' + z.sp.kader : '') : '–'}</td><td class="num">${z.sp.start || '–'}</td><td class="num">${z.sp.ein || '–'}</td><td class="num">${z.sp.aus || '–'}</td><td class="num">${z.sp.min || '–'}</td><td class="num">${z.sp.tore || ''}</td>`}</tr>`;
+function berichtWochen(b) {
+  if (!b.wochen.length) return '<div class="card"><p class="note" style="margin:0">Keine Trainings und Spiele in diesem Zeitraum.</p></div>';
+  return b.wochen.map(w => `<div class="card mb-woche"><div class="row between"><h3>KW ${w.kw} <span class="note">· ${wochentag(w.mo)} ${fmt(w.mo)} – ${wochentag(w.so)} ${datumLang(w.so)}</span></h3>
+      <span class="note">${w.trainings} Training${w.trainings === 1 ? '' : 's'}</span></div>
+    <p class="mb-wspiel">${w.spiele.length ? w.spiele.map(g => `⚽ <b>${wochentag(g.date)} ${fmt(g.date)} ${esc(g.titel)}</b> ${esc(g.res)} <span class="note">· ${esc(g.comp)}</span>`).join('<br>') : '<span class="note">Kein Spiel in dieser Woche.</span>'}</p>
+    <div class="scroll"><table class="mb-tab"><thead>${BT_KOPF}</thead><tbody>${w.spieler.map(z => btZeile(z, !w.spiele.length)).join('')}</tbody></table></div></div>`).join('');
+}
 function berichtTabelle(b) {
   const th = '<tr><th>Spieler</th><th class="num" title="Trainings, bei denen er im Kader war">Trainings</th><th class="num">da</th><th class="num">abgesagt</th><th class="num">Quote</th><th>Gründe der Absagen</th><th class="num" title="Im Spielberichtsbogen">Kader</th><th class="num">Startelf</th><th class="num">ein&shy;gewechselt</th><th class="num">aus&shy;gewechselt</th><th class="num">Minuten</th><th class="num">Tore</th></tr>';
   const rows = b.spieler.map(z => `<tr><td><b>${esc(z.name)}</b></td><td class="num">${z.tr.moeglich}</td><td class="num">${z.tr.da}</td><td class="num">${z.tr.ab}</td>
     <td class="num"><b>${z.quote == null ? '–' : z.quote + ' %'}</b></td><td class="note">${GRUND_KATS.filter(k => z.tr.gruende[k]).map(k => `${k} ${z.tr.gruende[k]}`).join(', ') || ''}</td>
     <td class="num">${z.sp.kader}</td><td class="num">${z.sp.start}</td><td class="num">${z.sp.ein}</td><td class="num">${z.sp.aus}</td><td class="num">${z.sp.min}</td><td class="num">${z.sp.tore || ''}</td></tr>`).join('');
+  void th;
   return `<div class="scroll"><table class="mb-tab"><thead>${th}</thead><tbody>${rows || '<tr><td colspan="12" class="note">Keine Daten in diesem Zeitraum.</td></tr>'}</tbody></table></div>`;
 }
 function berichtSpiele(b) {
   if (!b.spiele.length) return '<p class="note" style="margin:0">Keine Spiele in diesem Zeitraum.</p>';
   return `<ul class="list mb-spiele">${b.spiele.map(g => `<li><span><span class="note">${fmt(g.date)} · ${esc(g.comp)}</span><br><b>${esc(g.titel)}</b> ${esc(g.res)}${g.tore.length ? `<br><span class="note">⚽ ${esc(g.tore.join(', '))}</span>` : ''}${g.wechsel.length ? `<br><span class="note">🔁 ${esc(g.wechsel.join(', '))}</span>` : ''}${g.aufstellung || window.VORSTAND ? '' : '<br><span class="note" style="color:var(--warn)">Aufstellung fehlt im Spielbericht</span>'}</span></li>`).join('')}</ul>`;
 }
-function berichtCsv(b, stand) {
+function berichtCsv(b, stand, woche) {
   const q = v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
   const L = [[`Auswertung ${b.titel}`], [b.mannschaft], [stand], [], ['Spieler', 'Trainings', 'anwesend', 'abgesagt', 'Quote %', ...GRUND_KATS.map(k => `Absage ${k}`), 'im Kader', 'Startelf', 'eingewechselt', 'ausgewechselt', 'Minuten', 'Tore']];
-  b.spieler.forEach(z => L.push([z.name, z.tr.moeglich, z.tr.da, z.tr.ab, z.quote ?? '', ...GRUND_KATS.map(k => z.tr.gruende[k] || 0), z.sp.kader, z.sp.start, z.sp.ein, z.sp.aus, z.sp.min, z.sp.tore]));
+  const zahlen = z => [z.tr.moeglich, z.tr.da, z.tr.ab, z.quote ?? '', ...GRUND_KATS.map(k => z.tr.gruende[k] || 0), z.sp.kader, z.sp.start, z.sp.ein, z.sp.aus, z.sp.min, z.sp.tore];
+  if (woche) { L[L.length - 1] = ['KW', 'von', 'bis', 'Spiel', ...L[L.length - 1]];
+    b.wochen.forEach(w => { const sp = w.spiele.map(g => `${fmt(g.date)} ${g.titel} ${g.res}`.trim()).join(' / ') || 'kein Spiel';
+      w.spieler.forEach(z => L.push([w.kw, datumLang(w.mo), datumLang(w.so), sp, z.name, ...zahlen(z)])); }); }
+  else b.spieler.forEach(z => L.push([z.name, ...zahlen(z)]));
   L.push([], ['Quelle: Spiele, Aufstellungen, Wechsel, Tore und Minuten laut Spielbericht fussball.de; Training laut 11Plan']);
   L.push([], ['Spiele'], ['Datum', 'Wettbewerb', 'Spiel', 'Ergebnis', 'Tore', 'Wechsel']);
   b.spiele.forEach(g => L.push([fmt(g.date), g.comp, g.titel, g.res, g.tore.join(', '), g.wechsel.join(', ')]));
@@ -128,19 +157,19 @@ function berichtCsv(b, stand) {
   b.trainings.forEach(t => L.push([fmt(t.date), t.time, t.da, t.ab, t.erfasst ? 'ja' : 'nein']));
   return '\ufeff' + L.map(r => r.map(q).join(';')).join('\r\n');
 }
-function berichtLaden(b, stand) {
-  const url = URL.createObjectURL(new Blob([berichtCsv(b, stand)], { type: 'text/csv;charset=utf-8' }));
-  const a = document.createElement('a'); a.href = url; a.download = `11Plan-Auswertung-${b.monat || b.von + '_' + b.bis}.csv`; document.body.appendChild(a); a.click(); a.remove();
+function berichtLaden(b, stand, woche) {
+  const url = URL.createObjectURL(new Blob([berichtCsv(b, stand, woche)], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = `11Plan-Auswertung-${b.monat || b.von + '_' + b.bis}${woche ? '-Wochen' : ''}.csv`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
-function berichtDrucken(b, stand) {
+function berichtDrucken(b, stand, woche) {
   const w = window.open('', '_blank'); if (!w) return;
   w.document.write(`<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Auswertung ${esc(b.titel)}</title><style>
     body{font:12px/1.4 system-ui,sans-serif;color:#111;margin:24px} h1{font-size:20px;margin:0} h2{font-size:15px;margin:18px 0 6px} .note{color:#555}
     table{border-collapse:collapse;width:100%} th,td{border-bottom:1px solid #ccc;padding:3px 5px;text-align:left} th{background:#eee} .num{text-align:right}
-    ul{padding-left:16px} li{margin:4px 0} @page{size:A4 landscape;margin:12mm}</style></head><body>
+    ul{padding-left:16px} li{margin:4px 0} h3{font-size:14px;margin:16px 0 2px;break-after:avoid} table{break-inside:auto} @page{size:A4 landscape;margin:12mm}</style></head><body>
     <h1>Auswertung ${esc(b.titel)}</h1><p class="note">${esc(b.mannschaft)} · ${esc(stand)}</p>
-    <h2>Spieler</h2>${berichtTabelle(b).replace(/<div class="scroll">|<\/div>$/g, '')}
+    ${woche ? berichtWochen(b).replace(/<div class="scroll">|<div class="card mb-woche">|<\/div>/g, '').replace(/<div class="row between">/g, '') : `<h2>Spieler</h2>${berichtTabelle(b).replace(/<div class="scroll">|<\/div>$/g, '')}`}
     <h2>Spiele</h2>${berichtSpiele(b)}
     <p class="note">Quelle: Spiele, Aufstellungen, Wechsel, Tore und Minuten laut Spielbericht fussball.de (90 Minuten je Spiel ohne Nachspielzeit); Training laut 11Plan.</p>
     <script>setTimeout(function(){window.print()},300)<\/script></body></html>`);
@@ -148,7 +177,8 @@ function berichtDrucken(b, stand) {
 }
 const mbZeitraum = () => { let von = state.mbVon || vormonat() + '-01', bis = state.mbBis || monatsEnde(vormonat()); if (bis < von) [von, bis] = [bis, von]; return [von, bis]; };
 function vMonatsbericht() {
-  const VS = !!window.VORSTAND, liste = window.MONATSBERICHTE, [von, bis] = mbZeitraum(), b = berichtFuer(von, bis), st = liste ? freigabeStand(von, bis) : [];
+  const VS = !!window.VORSTAND, liste = window.MONATSBERICHTE, [von, bis] = mbZeitraum(), b = berichtFuer(von, bis, state.comp), st = liste ? freigabeStand(von, bis) : [];
+  const sicht = state.mbSicht === 'woche' ? 'woche' : 'kader';
   const vm = vormonat(), dm = TODAY.slice(0, 7), ss = saisonStart();
   const voreinst = [['Vormonat', vm + '-01', monatsEnde(vm)], ['Dieser Monat', dm + '-01', monatsEnde(dm)], ['Saison', ss, TODAY]];
   const monate = []; { const d = new Date(TODAY.slice(0, 8) + '01T12:00:00'); for (let i = 0; i < 12; i++) { monate.push(isoTag(d).slice(0, 7)); d.setMonth(d.getMonth() - 1); } }
@@ -171,14 +201,16 @@ function vMonatsbericht() {
     <label class="fl" for="mb-bis">Bis<input type="date" class="f" id="mb-bis" value="${bis}"></label>
     <label class="fl" for="mb-monat">Monat<select class="f" id="mb-monat" style="width:auto"><option value="">–</option>${monate.map(m => `<option value="${m}" ${m === istMonat ? 'selected' : ''}>${esc(monatName(m))}${(liste || []).some(x => x.monat === m) ? ' ✓' : ''}</option>`).join('')}</select></label>
     <span class="seg">${voreinst.map(([l, a, z]) => `<button data-mbpreset="${a}|${z}" class="${a === von && z === bis ? 'on' : ''}">${l}</button>`).join('')}</span></div>
+    <div class="row" style="gap:14px;margin-top:10px;align-items:center">${compBox()}<span class="seg mb-sicht"><button data-mbsicht="kader" class="${sicht === 'kader' ? 'on' : ''}">Kadersicht</button><button data-mbsicht="woche" class="${sicht === 'woche' ? 'on' : ''}">Wochensicht</button></span></div>
     <div style="margin-top:10px">${status}</div></div>
   ${freigabe}
-  <div class="card">${berichtTabelle(b)}</div>
-  <div class="card"><h3>Spiele</h3>${berichtSpiele(b)}</div>
-  <p class="note">Anwesenheit: Wer nicht abgesagt hat und nicht abwesend eingetragen ist, zählt als da. Minuten: 90 je Spiel ohne Nachspielzeit, Wechselminute laut fussball.de.</p>`;
+  ${sicht === 'woche' ? berichtWochen(b) : `<div class="card">${berichtTabelle(b)}</div>
+  <div class="card"><h3>Spiele</h3>${berichtSpiele(b)}</div>`}
+  <p class="note">Wochen von Montag bis Sonntag. Anwesenheit: Wer nicht abgesagt hat und nicht abwesend eingetragen ist, zählt als da. Minuten: 90 je Spiel ohne Nachspielzeit, Wechselminute laut fussball.de.</p>`;
 }
 const mbMonatSetzen = m => { state.mbVon = m + '-01'; state.mbBis = monatsEnde(m); };
 document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('[data-mbmonat]'); if (a) mbMonatSetzen(a.dataset.mbmonat); }, true);
+document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('[data-mbsicht]'); if (a) { state.mbSicht = a.dataset.mbsicht; render(); } });
 document.addEventListener('click', ev => { const a = ev.target.closest && ev.target.closest('[data-mbpreset]'); if (!a) return; [state.mbVon, state.mbBis] = a.dataset.mbpreset.split('|'); render(); });
 document.addEventListener('change', ev => {
   const id = ev.target.id;
@@ -187,8 +219,8 @@ document.addEventListener('change', ev => {
 });
 document.addEventListener('click', ev => {
   const k = ev.target.closest && ev.target.closest('[data-mbcsv],[data-mbdruck]'); if (!k) return;
-  const [von, bis] = mbZeitraum(), b = berichtFuer(von, bis), stand = freigabeText(freigabeStand(von, bis));
-  if (k.dataset.mbcsv) berichtLaden(b, stand); else berichtDrucken(b, stand);
+  const [von, bis] = mbZeitraum(), b = berichtFuer(von, bis, state.comp), stand = freigabeText(freigabeStand(von, bis)), woche = state.mbSicht === 'woche';
+  if (k.dataset.mbcsv) berichtLaden(b, stand, woche); else berichtDrucken(b, stand, woche);
 });
 
 function vAnalytics() {""")
@@ -212,5 +244,5 @@ rep("  return L.filter(x => { const B = ALLE_BEREICHE.find(b => b.k === x.b); re
 rep('title="${b.l}" ${B && B.k===b.k?\'aria-current="page"\':\'\'}><span class="nb-i">${b.i}${zahl11(A.filter(x => x.b === b.k), \'offene Aufgaben\')}</span><span class="nbl">${b.l}</span>',
     'title="${bLabel(b)}" ${B && B.k===b.k?\'aria-current="page"\':\'\'}><span class="nb-i">${b.i}${zahl11(A.filter(x => x.b === b.k), \'offene Aufgaben\')}</span><span class="nbl">${bLabel(b)}</span>')
 rep("function nav(cur) {", "/** Anzeigename eines Bereichs (Vorstand: „Dashboard“ enthält nur den Kalender und heißt deshalb so). */\nconst bLabel = b => window.VORSTAND && b.k === 'woche' ? 'Kalender' : b.l;\nfunction nav(cur) {")
-rep(".dlg p { white-space: pre-line; }", ".dlg p { white-space: pre-line; }\n.mb-zeitraum .fl { display: grid; gap: 4px; font-size: 13px; color: var(--muted); } .mb-zeitraum input[type=date] { width: auto; }\n.mb-monate li { align-items: center; gap: 10px; }")
+rep(".dlg p { white-space: pre-line; }", ".dlg p { white-space: pre-line; }\n.mb-zeitraum .fl { display: grid; gap: 4px; font-size: 13px; color: var(--muted); } .mb-zeitraum input[type=date] { width: auto; }\n.mb-monate li { align-items: center; gap: 10px; }\n.mb-zeitraum .compbox { margin: 0; } .mb-woche h3 { margin: 0; } .mb-wspiel { margin: 6px 0 10px; }")
 open(p, 'w').write(s)
