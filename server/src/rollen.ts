@@ -67,10 +67,11 @@ export function betreuerUebernehmen(voll: Daten, vomBetreuer: Daten): Daten {
  * Trainingsinhalte im Detail oder Notizen. Bei Abwesenheiten nur der Grund ohne Notiz.
  */
 export function vorstandSicht(daten: Daten): Daten {
-  const out: Daten = nur(daten, ['settings', 'events', 'GAMES', 'kaderNamen', 'blocks']);
+  // Kalender, Trainingsplan (Einheiten, Übungen) und Anwesenheit zum Ansehen; keine Notizen, Noten, Gespräche, Dienste
+  const out: Daten = nur(daten, ['settings', 'events', 'GAMES', 'kaderNamen', 'blocks', 'units', 'exercises', 'EXD', 'principles']);
   out.absences = arr(daten.absences).map((a) => ({ ...nur(a, ['pid', 'from', 'to', 'kind', 'src']), why: String(a.why ?? '').split(':')[0] }));
   const st = isObj(daten.state) ? daten.state : {};
-  out.state = nur(st, ['inaktiv', 'released', 'squad']);
+  out.state = nur(st, ['inaktiv', 'released', 'squad', 'guests']);
   if (isObj(st.att)) out.state.att = Object.fromEntries(Object.entries(st.att).map(([eid, m]) => [eid, isObj(m) ? Object.fromEntries(Object.entries(m).map(([pid, x]) => [pid, isObj(x) ? { s: x.s, why: String(x.why ?? '').split(':')[0] } : x])) : m]));
   return out;
 }

@@ -163,7 +163,21 @@ function pushKarte() {
 // =====================================================================================================
 
 const BETREUER_SEITEN = ['kalender', 'kader', 'spieler', 'training', 'einheit', 'uebung', 'spielersicht', 'dossiers'];
-const VORSTAND_SEITEN = ['monatsbericht', 'analytics', 'dossiers'];
+const VORSTAND_SEITEN = ['kalender', 'einheit', 'dossiers', 'kader', 'analytics', 'monatsbericht'];
+/** Bedienelemente, die der Vorstand benutzen darf: nur Ansicht wechseln, blättern, filtern, herunterladen. */
+const VS_ERLAUBT = [
+  '[data-kz]', '[data-zurueck11]', '[data-suche11]', '.suche11', '[data-cal]', '[data-wk]', '[data-mon]', '#absbox', '#evbox', '[data-open]',
+  '[data-atab]', '[data-comp]', '#anap', '[id^=cmp-]', '[data-anap]', '[data-cmp]', '[data-kzus]', '[data-ksort]', '#mb-monat', '[data-mbcsv]', '[data-mbdruck]',
+  '[data-anatab]', '[data-period]', '[data-zeitraum]', 'summary', '.dlg-hg button',
+].join(',');
+/** Reine Änderungsknöpfe: beim Vorstand ausgeblendet. */
+const VS_WEG = [
+  '[data-addev]', '[data-aufgneu]', '[data-dutynew]', '[data-suggest]', '[data-rvsave]', '[data-guestadd]', '[data-tzevloeschen]', 'label[data-imgdrop]',
+  'input[type=file]', '[data-assign]', '.md-knopf', '.masken-diktat', '[data-pdfhoch]', '.kz-neu', '.ki-leiste', '.askbox', '[data-talk]',
+  '[data-komtab]', '[data-flash]', '.att2 + .guests', '.guestform', '.attbtns', '.tz-loeschen', '.card:has([data-imgdrop])', '.nb-training',
+  '.unitview aside', '.exdrop', '[data-pickfor]', '[data-exup]', '[data-exremove]', '[data-take]', '[data-useunit]', '[data-exadd]', '.side-pick',
+  '.att2 ~ p.note', '.card:has(> .att2) > p.note',
+].map((x) => `body.vorstandmodus ${x}`).join(',');
 
 /** Nur bestimmte Seiten zeigen (Teammanager, Vorstand). */
 function seitenBeschraenken(seiten: string[], start: string, klasse: string) {
@@ -178,13 +192,45 @@ function seitenBeschraenken(seiten: string[], start: string, klasse: string) {
   pruefen();
 }
 
-/** Vorstand: nur lesen – Monatsberichte, Analytics (ohne Noten und Gespräche), Dossiers. */
+/** Vorstand: nur lesen – Kalender, Training ansehen, Dossiers, Kader, Analytics mit Monatsbericht. */
 export function vorstandAnpassen() {
   (window as unknown as { VORSTAND?: boolean }).VORSTAND = true;
-  seitenBeschraenken(VORSTAND_SEITEN, 'monatsbericht', 'vorstandmodus');
+  seitenBeschraenken(VORSTAND_SEITEN, 'kalender', 'vorstandmodus');
   const css = document.createElement('style');
-  css.textContent = 'body.vorstandmodus .kz-neu, body.vorstandmodus .ki-leiste, body.vorstandmodus [data-talk], body.vorstandmodus .askbox { display: none !important; }';
+  css.textContent = `${VS_WEG} { display: none !important; }
+    body.vorstandmodus #main [data-vsgesperrt] { cursor: default !important; }
+    body.vorstandmodus #main select[data-vsgesperrt], body.vorstandmodus #main textarea[data-vsgesperrt], body.vorstandmodus #main input[data-vsgesperrt] { opacity: 1; pointer-events: none; }
+    body.vorstandmodus .ev[data-gopen], body.vorstandmodus [data-evopen] { cursor: default !important; box-shadow: none !important; }
+    body.vorstandmodus .unitview { grid-template-columns: 1fr !important; }
+    body.vorstandmodus .ev.gm a, body.vorstandmodus .ev.gm .open-link { display: none !important; }
+    body.vorstandmodus .kader-inaktiv .ktab tr > :last-child { display: none; }
+    body.vorstandmodus #main .plink, body.vorstandmodus #main a[href="#uebung"], body.vorstandmodus .crumb a { pointer-events: none; color: inherit; text-decoration: none; }`;
   document.head.appendChild(css);
+  const imBereich = (el: Element) => !!el.closest('#main, .dlg-hg');
+  const erlaubt = (el: Element) => el.matches(VS_ERLAUBT) || !!el.closest('[data-kz], summary');
+  // Klicks auf alles, was etwas ändert, abfangen (vor den Seiten-Handlern)
+  window.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement; if (!t.closest || !imBereich(t)) return;
+    const a = t.closest('a[href^="#"]');
+    if (a) { const ziel = a.getAttribute('href')!.slice(1).split('?')[0]; if ((ziel && !VORSTAND_SEITEN.includes(ziel)) || a.hasAttribute('data-spieler')) { e.preventDefault(); e.stopImmediatePropagation(); } return; }
+    const el = t.closest('button, input, select, textarea, label, [data-evopen], [data-gopen], [data-spieler], [contenteditable]');
+    if (!el || erlaubt(el)) return;
+    if (el.tagName === 'LABEL') { const c = (el as HTMLLabelElement).control; if (c && erlaubt(c)) return; }
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  for (const typ of ['input', 'change', 'keydown', 'dragstart', 'drop', 'paste']) window.addEventListener(typ, (e) => {
+    const t = e.target as HTMLElement; if (!t.closest || !imBereich(t) || erlaubt(t)) return;
+    if (typ === 'keydown' && !t.matches('input, textarea, [contenteditable]')) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }, true);
+  // Eingabefelder sichtbar lassen (zeigen ja den Stand), aber sperren
+  const sperren = () => document.querySelectorAll<HTMLElement>('#main input, #main select, #main textarea, #main [contenteditable=true]').forEach((el) => {
+    if (erlaubt(el) || el.dataset.vsgesperrt) return;
+    el.dataset.vsgesperrt = '1'; el.setAttribute('tabindex', '-1');
+    if (el.matches('input, textarea')) (el as HTMLInputElement).readOnly = true;
+    if (el.isContentEditable) el.setAttribute('contenteditable', 'false');
+  });
+  new MutationObserver(sperren).observe(document.getElementById('main') ?? document.body, { childList: true, subtree: true });
   void monatsberichteLaden();
   const r = (window as unknown as { render?: () => void }).render; if (typeof r === 'function') r();
 }

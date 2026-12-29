@@ -24,6 +24,12 @@ rep("${ALS_SPIELER ? '' : `<div class=\"card\"><h3>Spielphasen im Verlauf</h3>",
     "${ALS_SPIELER || window.VORSTAND ? '' : `<div class=\"card\"><h3>Spielphasen im Verlauf</h3>")
 rep("      ${full?askBox('ana', [", "      ${full && !window.VORSTAND?askBox('ana', [")
 
+# Training mit gelöschter Einheit: Seite nicht abstürzen lassen
+rep("const exListOf = e => e.ex || (e.unit ? U(e.unit).ex : []);", "const exListOf = e => e.ex || (e.unit ? (U(e.unit) || {}).ex || [] : []);")
+rep("${ALS_SPIELER ? '' : tile('–','Ø Note','noch keine Nachbereitung')}", "${ALS_SPIELER || window.VORSTAND ? '' : tile('–','Ø Note','noch keine Nachbereitung')}")
+rep("${th('grade','Ø Note',true)}", "${window.VORSTAND ? '' : th('grade','Ø Note',true)}")
+rep("<td class=\"num\">${p.grade!=null?de(p.grade):'–'}</td></tr>`).join('')}", "${window.VORSTAND ? '' : `<td class=\"num\">${p.grade!=null?de(p.grade):'–'}</td>`}</tr>`).join('')}", 0)
+rep("function dutyTable() {\n", "function dutyTable() {\n  if (window.VORSTAND) return '';\n")
 rep("function vAnalytics() {", r"""// ======================= Dossiers (für Teammanager, Vorstand und Trainer) =======================
 function vDossiers() {
   const pdfs = window.DOSSIER_PDFS || {}, gs = games().filter(g => pdfs[g.id]).reverse();
@@ -44,21 +50,23 @@ function monatsBericht(mon) {
   const imMonat = e => e.date.slice(0, 7) === mon && e.date < TODAY;
   const trs = trainings().filter(imMonat), gs = games().filter(g => imMonat(g) && gespielt(g));
   const zeile = new Map();
-  const Z = p => { if (!zeile.has(p.id)) zeile.set(p.id, { pid: p.id, name: p.name, nr: p.nr || '', pos: p.pos || '', tr: { moeglich: 0, da: 0, ab: 0, gruende: {} }, sp: { kader: 0, start: 0, ein: 0, aus: 0, min: 0, tore: 0 } }); return zeile.get(p.id); };
+  const Z = p => { if (!zeile.has(p.id)) zeile.set(p.id, { pid: p.id, name: p.name, ...(p.fremd ? { fremd: true } : {}), nr: p.nr || '', pos: p.pos || '', tr: { moeglich: 0, da: 0, ab: 0, gruende: {} }, sp: { kader: 0, start: 0, ein: 0, aus: 0, min: 0, tore: 0 } }); return zeile.get(p.id); };
   const trainingsListe = trs.map(t => {
     const a = attendance(t), erfasst = !!(state.att && state.att[t.id] && Object.keys(state.att[t.id]).length);
     a.yes.forEach(p => { const z = Z(p); z.tr.moeglich++; z.tr.da++; });
     a.no.forEach(([p, why]) => { const z = Z(p); z.tr.moeglich++; z.tr.ab++; const k = grundKat(why); z.tr.gruende[k] = (z.tr.gruende[k] || 0) + 1; });
     return { id: t.id, date: t.date, time: t.time, da: a.yes.length, ab: a.no.length, erfasst };
   });
+  const fremd = new Map(); // Name laut fussball.de -> Ersatz-Eintrag
+  const fd = n => { if (!n) return null; const p = findPlayer(n); if (p) return p; const k = String(n).trim(); if (!fremd.has(k)) fremd.set(k, { id: 'fd:' + k, name: k, fremd: true }); return fremd.get(k); };
   const spieleListe = gs.map(g => {
     const lu = REAL.lineups[g.id], tl = (REAL.timeline[g.id] || []).filter(x => x.own);
-    const tore = tl.map(x => { const p = findPlayer(x.who); if (p) Z(p).sp.tore++; return `${x.min}′ ${p ? p.name : (x.who || '?')}`; });
+    const tore = tl.map(x => { const p = findPlayer(x.who) || fremd.get(String(x.who || '').trim()); if (p) Z(p).sp.tore++; return `${x.min}′ ${p ? p.name : (x.who || '?')}`; });
     const wechsel = [];
     if (lu) { const outs = Object.fromEntries((lu.subs || []).map(x => [x.out, x.min]));
-      lu.xi.forEach(n => { const p = findPlayer(n); if (!p) return; const z = Z(p); z.sp.kader++; z.sp.start++; z.sp.min += Math.min(90, outs[n] ?? 90); if (outs[n] != null) z.sp.aus++; });
-      lu.bench.forEach(n => { const p = findPlayer(n); if (p) Z(p).sp.kader++; });
-      (lu.subs || []).forEach(x => { const p = findPlayer(x.inn); if (p) { const z = Z(p); z.sp.ein++; z.sp.min += Math.max(0, 90 - Math.min(90, x.min)); }
+      lu.xi.forEach(n => { const p = fd(n); if (!p) return; const z = Z(p); z.sp.kader++; z.sp.start++; z.sp.min += Math.min(90, outs[n] ?? 90); if (outs[n] != null) z.sp.aus++; });
+      lu.bench.forEach(n => { const p = fd(n); if (p) Z(p).sp.kader++; });
+      (lu.subs || []).forEach(x => { const p = fd(x.inn); if (p) { const z = Z(p); z.sp.ein++; z.sp.min += Math.max(0, 90 - Math.min(90, x.min)); }
         const pi = findPlayer(x.inn), po = findPlayer(x.out); wechsel.push(`${x.min}′ ${pi ? pi.name : x.inn} für ${po ? po.name : x.out}`); }); }
     return { id: g.id, date: g.date, titel: gameTitle(g), comp: g.comp || '', kind: g.kind || '', res: g.res || '', aufstellung: !!lu, tore, wechsel };
   });
@@ -68,15 +76,16 @@ function monatsBericht(mon) {
   const hinweise = [];
   const nichtErfasst = trainingsListe.filter(t => !t.erfasst);
   if (nichtErfasst.length) hinweise.push(`${nichtErfasst.length} von ${trainingsListe.length} Trainings ohne kontrollierte Anwesenheit (${nichtErfasst.map(t => fmt(t.date)).join(', ')}): Dort zählt, wer nicht abgesagt hat, als anwesend.`);
+  if (fremd.size) hinweise.push(`${fremd.size} Name${fremd.size > 1 ? 'n' : ''} aus den Spielberichten von fussball.de passt zu keinem Spieler im Kader (${[...fremd.keys()].join(', ')}). Die Einsätze stehen trotzdem in der Tabelle, markiert mit „fussball.de“.`);
   const ohneAuf = spieleListe.filter(g => !g.aufstellung);
   if (ohneAuf.length) hinweise.push(`${ohneAuf.length} Spiel${ohneAuf.length > 1 ? 'e' : ''} ohne Aufstellung im Spielbericht (${ohneAuf.map(g => fmt(g.date) + ' ' + g.titel).join(', ')}): Einsätze und Minuten fehlen dort.`);
   return { monat: mon, titel: monatName(mon), mannschaft: `${REAL.team.name || 'TSG'} · ${REAL.team.short || ''}`, erstellt: new Date().toISOString(), trainings: trainingsListe, spiele: spieleListe, spieler, hinweise };
 }
 window.monatsBericht = monatsBericht;
-const berichtKern = b => JSON.stringify([b.trainings, b.spiele, b.spieler]);
+const berichtKern = b => JSON.stringify([b.trainings, b.spiele, b.spieler.map(z => ({ ...z, tr: { ...z.tr, gruende: null } }))]);
 function berichtTabelle(b) {
   const th = '<tr><th>Spieler</th><th class="num" title="Trainings, bei denen er im Kader war">Trainings</th><th class="num">da</th><th class="num">abgesagt</th><th class="num">Quote</th><th>Gründe der Absagen</th><th class="num" title="Im Spielberichtsbogen">Kader</th><th class="num">Startelf</th><th class="num">ein&shy;gewechselt</th><th class="num">aus&shy;gewechselt</th><th class="num">Minuten</th><th class="num">Tore</th></tr>';
-  const rows = b.spieler.map(z => `<tr><td><b>${esc(z.name)}</b></td><td class="num">${z.tr.moeglich}</td><td class="num">${z.tr.da}</td><td class="num">${z.tr.ab}</td>
+  const rows = b.spieler.map(z => `<tr><td><b>${esc(z.name)}</b>${z.fremd ? ' <span class="pill grey" title="Name nur im Spielbericht von fussball.de, nicht im Kader">fussball.de</span>' : ''}</td><td class="num">${z.tr.moeglich}</td><td class="num">${z.tr.da}</td><td class="num">${z.tr.ab}</td>
     <td class="num"><b>${z.quote == null ? '–' : z.quote + ' %'}</b></td><td class="note">${GRUND_KATS.filter(k => z.tr.gruende[k]).map(k => `${k} ${z.tr.gruende[k]}`).join(', ') || ''}</td>
     <td class="num">${z.sp.kader}</td><td class="num">${z.sp.start}</td><td class="num">${z.sp.ein}</td><td class="num">${z.sp.aus}</td><td class="num">${z.sp.min}</td><td class="num">${z.sp.tore || ''}</td></tr>`).join('');
   return `<div class="scroll"><table class="mb-tab"><thead>${th}</thead><tbody>${rows || '<tr><td colspan="12" class="note">Keine Daten in diesem Monat.</td></tr>'}</tbody></table></div>`;
@@ -85,10 +94,11 @@ function berichtSpiele(b) {
   if (!b.spiele.length) return '<p class="note" style="margin:0">Keine Spiele in diesem Monat.</p>';
   return `<ul class="list mb-spiele">${b.spiele.map(g => `<li><span><span class="note">${fmt(g.date)} · ${esc(g.comp)}</span><br><b>${esc(g.titel)}</b> ${esc(g.res)}${g.tore.length ? `<br><span class="note">⚽ ${esc(g.tore.join(', '))}</span>` : ''}${g.wechsel.length ? `<br><span class="note">🔁 ${esc(g.wechsel.join(', '))}</span>` : ''}${g.aufstellung ? '' : '<br><span class="note" style="color:var(--warn)">Aufstellung fehlt im Spielbericht</span>'}</span></li>`).join('')}</ul>`;
 }
-function berichtCsv(b) {
+function berichtCsv(b, frei) {
   const q = v => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const L = [[`Monatsbericht ${b.titel}`], [b.mannschaft], [], ['Spieler', 'Trainings', 'anwesend', 'abgesagt', 'Quote %', ...GRUND_KATS.map(k => `Absage ${k}`), 'im Kader', 'Startelf', 'eingewechselt', 'ausgewechselt', 'Minuten', 'Tore']];
+  const L = [[`Monatsbericht ${b.titel}`], [b.mannschaft], [frei ? `Vom Trainerteam freigegeben am ${new Date(frei.am).toLocaleDateString('de-DE')}${frei.von ? ' von ' + frei.von : ''}` : `Noch nicht vom Trainerteam freigegeben (Stand ${new Date().toLocaleDateString('de-DE')})`], [], ['Spieler', 'Trainings', 'anwesend', 'abgesagt', 'Quote %', ...GRUND_KATS.map(k => `Absage ${k}`), 'im Kader', 'Startelf', 'eingewechselt', 'ausgewechselt', 'Minuten', 'Tore']];
   b.spieler.forEach(z => L.push([z.name, z.tr.moeglich, z.tr.da, z.tr.ab, z.quote ?? '', ...GRUND_KATS.map(k => z.tr.gruende[k] || 0), z.sp.kader, z.sp.start, z.sp.ein, z.sp.aus, z.sp.min, z.sp.tore]));
+  L.push([], ['Quelle: Spiele, Aufstellungen, Wechsel, Tore und Minuten laut Spielbericht fussball.de; Training laut 11Plan']);
   L.push([], ['Spiele'], ['Datum', 'Wettbewerb', 'Spiel', 'Ergebnis', 'Tore', 'Wechsel']);
   b.spiele.forEach(g => L.push([fmt(g.date), g.comp, g.titel, g.res, g.tore.join(', '), g.wechsel.join(', ')]));
   L.push([], ['Trainings'], ['Datum', 'Uhrzeit', 'anwesend', 'abgesagt', 'Anwesenheit kontrolliert']);
@@ -96,8 +106,8 @@ function berichtCsv(b) {
   if (b.hinweise.length) { L.push([], ['Hinweise']); b.hinweise.forEach(h => L.push([h])); }
   return '\ufeff' + L.map(r => r.map(q).join(';')).join('\r\n');
 }
-function berichtLaden(b) {
-  const url = URL.createObjectURL(new Blob([berichtCsv(b)], { type: 'text/csv;charset=utf-8' }));
+function berichtLaden(b, frei) {
+  const url = URL.createObjectURL(new Blob([berichtCsv(b, frei)], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a'); a.href = url; a.download = `11Plan-Monatsbericht-${b.monat}.csv`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -107,7 +117,7 @@ function berichtDrucken(b, frei) {
     body{font:12px/1.4 system-ui,sans-serif;color:#111;margin:24px} h1{font-size:20px;margin:0} h2{font-size:15px;margin:18px 0 6px} .note{color:#555}
     table{border-collapse:collapse;width:100%} th,td{border-bottom:1px solid #ccc;padding:3px 5px;text-align:left} th{background:#eee} .num{text-align:right}
     ul{padding-left:16px} li{margin:4px 0} @page{size:A4 landscape;margin:12mm}</style></head><body>
-    <h1>Monatsbericht ${esc(b.titel)}</h1><p class="note">${esc(b.mannschaft)}${frei ? ` · freigegeben am ${new Date(frei.am).toLocaleDateString('de-DE')}${frei.von ? ' von ' + esc(frei.von) : ''}` : ' · Entwurf, noch nicht freigegeben'}</p>
+    <h1>Monatsbericht ${esc(b.titel)}</h1><p class="note">${esc(b.mannschaft)}${frei ? ` · freigegeben am ${new Date(frei.am).toLocaleDateString('de-DE')}${frei.von ? ' von ' + esc(frei.von) : ''}` : ` · Noch nicht vom Trainerteam freigegeben (Stand ${new Date().toLocaleDateString('de-DE')})`}</p>
     <h2>Spieler</h2>${berichtTabelle(b).replace(/<div class="scroll">|<\/div>$/g, '')}
     <h2>Spiele</h2>${berichtSpiele(b)}
     ${b.hinweise.length ? `<h2>Hinweise</h2><ul>${b.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
@@ -115,31 +125,30 @@ function berichtDrucken(b, frei) {
   w.document.close();
 }
 function vMonatsbericht() {
-  const liste = window.MONATSBERICHTE, frei = liste ? Object.fromEntries(liste.map(x => [x.monat, x])) : {};
-  if (window.VORSTAND) {
-    if (!liste) return `${demo}<div class="head"><div><h1>Monatsbericht</h1></div></div><div class="card"><p class="sub">Wird geladen …</p></div>`;
-    if (!liste.length) return `${demo}<div class="head"><div><h1>Monatsbericht</h1><p>Trainingsbeteiligung, Einsätze und Tore je Monat.</p></div></div><div class="card"><p class="sub" style="margin:0">Noch keine Auswertung freigegeben. Sobald das Trainerteam einen Monat freigibt, bekommst du eine Benachrichtigung.</p></div>`;
-    const mon = frei[state.mbMonat] ? state.mbMonat : liste[0].monat, x = frei[mon], b = x.bericht;
-    return `${demo}<div class="head"><div><h1>Monatsbericht ${esc(b.titel)}</h1><p>Freigegeben am ${new Date(x.am).toLocaleDateString('de-DE')}${x.von ? ' von ' + esc(x.von) : ''}. Trainingsbeteiligung, Einsätze und Tore.</p></div>
-      <div class="row"><label class="row note" for="mb-monat">Monat <select class="f" id="mb-monat" style="width:auto">${liste.map(y => `<option value="${y.monat}" ${y.monat === mon ? 'selected' : ''}>${esc(monatName(y.monat))}</option>`).join('')}</select></label>
-      <button class="btn small" data-mbcsv="${mon}">⬇ Excel (CSV)</button><button class="btn ghost small" data-mbdruck="${mon}">PDF / Drucken</button></div></div>
-      ${b.hinweise.length ? `<div class="card mb-hinweise"><b>Hinweise des Trainerteams zur Datenlage</b><ul>${b.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : ''}
-      <div class="card">${berichtTabelle(b)}</div><div class="card"><h3>Spiele</h3>${berichtSpiele(b)}</div>`;
-  }
-  const mon = state.mbMonat || vormonat(), b = monatsBericht(mon), x = frei[mon];
-  const geaendert = x && berichtKern(x.bericht) !== berichtKern(b);
+  const VS = !!window.VORSTAND, liste = window.MONATSBERICHTE, frei = liste ? Object.fromEntries(liste.map(x => [x.monat, x])) : {};
+  const mon = state.mbMonat || vormonat(), live = monatsBericht(mon), x = frei[mon];
+  const gleich = !!x && berichtKern(x.bericht) === berichtKern(live);
+  // Freigegeben und unverändert: der Vorstand sieht genau den freigegebenen Stand (mit den Absagegründen des Trainerteams)
+  const b = VS && gleich ? x.bericht : live;
   const monate = []; { const d = new Date(TODAY.slice(0, 8) + '01T12:00:00'); for (let i = 0; i < 12; i++) { monate.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); d.setMonth(d.getMonth() - 1); } }
-  const status = !liste ? '<span class="note">Freigaben werden geladen …</span>'
-    : x ? `<span class="pill ${geaendert ? 'warn' : 'ok'}">${geaendert ? 'seit der Freigabe geändert' : 'für den Vorstand freigegeben'}</span><span class="note">am ${new Date(x.am).toLocaleDateString('de-DE')}${x.von ? ' von ' + esc(x.von) : ''}</span>`
-    : '<span class="pill grey">noch nicht freigegeben</span>';
-  return `${demo}<div class="head"><div><h1>Monatsbericht ${esc(b.titel)}</h1><p>Für den Vorstand: Trainingsbeteiligung, Einsätze, Wechsel und Tore. Erst nach deiner Freigabe sieht ihn der Vorstand und bekommt eine Benachrichtigung.</p></div>
+  const am = x ? `${new Date(x.am).toLocaleDateString('de-DE')}${x.von ? ' von ' + esc(x.von) : ''}` : '';
+  const badge = !liste ? '<span class="pill grey">Freigabe wird geladen …</span>'
+    : !x ? '<span class="pill warn mb-badge">Noch nicht vom Trainerteam freigegeben</span>'
+    : gleich ? `<span class="pill ok mb-badge">Vom Trainerteam freigegeben</span><span class="note">am ${am}</span>`
+    : `<span class="pill warn mb-badge">Seit der Freigabe geändert</span><span class="note">freigegeben am ${am}, neue Freigabe steht aus</span>`;
+  const erkl = VS ? (!x ? 'Die Zahlen sind vorläufig: Das Trainerteam prüft den Monat noch. Sobald er freigegeben ist, bekommst du eine Benachrichtigung.'
+      : gleich ? 'Das Trainerteam hat bestätigt, dass die Daten des Monats vollständig und korrekt erfasst sind.'
+      : 'Nach der Freigabe wurde noch etwas nachgetragen. Die Zahlen unten sind der aktuelle Stand.')
+    : 'Der Vorstand sieht den Bericht jederzeit, bis zur Freigabe mit dem Hinweis „Noch nicht vom Trainerteam freigegeben“. Mit der Freigabe bestätigst du, dass der Monat vollständig und korrekt erfasst ist; der Vorstand bekommt dann eine Benachrichtigung.';
+  return `${demo}<div class="head"><div><h1>Monatsbericht ${esc(b.titel)}</h1><p>Trainingsbeteiligung, Einsätze, Wechsel, Minuten und Tore. Spiele, Aufstellungen, Wechsel und Tore laut Spielbericht von fussball.de.</p></div>
     <div class="row"><label class="row note" for="mb-monat">Monat <select class="f" id="mb-monat" style="width:auto">${monate.map(m => `<option value="${m}" ${m === mon ? 'selected' : ''}>${esc(monatName(m))}${frei[m] ? ' ✓' : ''}</option>`).join('')}</select></label>
-    <button class="btn ghost small" data-mbcsv="${mon}">⬇ Excel (CSV)</button><button class="btn ghost small" data-mbdruck="${mon}">PDF / Drucken</button></div></div>
+    <button class="btn ${VS ? '' : 'ghost '}small" data-mbcsv="${mon}">⬇ Excel (CSV)</button><button class="btn ghost small" data-mbdruck="${mon}">PDF / Drucken</button></div></div>
   ${flashBox()}
-  <div class="card mb-frei"><div class="row between"><div class="row" style="gap:8px">${status}</div>
-    <div class="row" style="gap:6px">${x ? `<button class="btn ghost small" data-mbweg="${mon}">Freigabe zurücknehmen</button>` : ''}<button class="btn small" data-mbfrei="${mon}" ${b.spieler.length ? '' : 'disabled'}>${x ? 'Erneut freigeben' : 'Für den Vorstand freigeben'}</button></div></div>
-    ${b.hinweise.length ? `<div class="mb-hinweise"><b>Bitte vor der Freigabe prüfen</b><ul>${b.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : '<p class="note" style="margin:8px 0 0">Keine Auffälligkeiten in den Daten gefunden.</p>'}
-    <p class="note" style="margin:8px 0 0">Anwesenheit: Wer nicht abgesagt hat und nicht abwesend eingetragen ist, zählt als da. Kontrolliert ist ein Training, wenn ihr dort die Anwesenheit abgehakt habt. Minuten aus dem Spielbericht, 90 je Spiel, ohne Nachspielzeit.</p></div>
+  <div class="card mb-frei"><div class="row between"><div class="row" style="gap:8px">${badge}</div>
+    ${VS ? '' : `<div class="row" style="gap:6px">${x ? `<button class="btn ghost small" data-mbweg="${mon}">Freigabe zurücknehmen</button>` : ''}${x && gleich ? '' : `<button class="btn small" data-mbfrei="${mon}" ${b.spieler.length ? '' : 'disabled'}>${x ? 'Erneut freigeben' : 'Für den Vorstand freigeben'}</button>`}</div>`}</div>
+    <p class="note" style="margin:8px 0 0">${erkl}</p>
+    ${b.hinweise.length ? `<div class="mb-hinweise"><b>${VS ? 'Hinweise zur Datenlage' : 'Bitte vor der Freigabe prüfen'}</b><ul>${b.hinweise.map(h => `<li>${esc(h)}</li>`).join('')}</ul></div>` : VS ? '' : '<p class="note" style="margin:8px 0 0">Keine Auffälligkeiten in den Daten gefunden.</p>'}
+    <p class="note" style="margin:8px 0 0">Anwesenheit: Wer nicht abgesagt hat und nicht abwesend eingetragen ist, zählt als da. Kontrolliert ist ein Training, wenn das Trainerteam dort die Anwesenheit abgehakt hat. Minuten: 90 je Spiel ohne Nachspielzeit, Wechselminute laut fussball.de.</p></div>
   <div class="card">${berichtTabelle(b)}</div>
   <div class="card"><h3>Spiele</h3>${berichtSpiele(b)}</div>`;
 }
@@ -148,8 +157,9 @@ document.addEventListener('change', ev => { if (ev.target.id === 'mb-monat') { s
 document.addEventListener('click', ev => {
   const b = ev.target.closest && ev.target.closest('[data-mbcsv],[data-mbdruck]'); if (!b) return;
   const mon = b.dataset.mbcsv || b.dataset.mbdruck, x = (window.MONATSBERICHTE || []).find(y => y.monat === mon);
-  const bericht = window.VORSTAND ? x && x.bericht : monatsBericht(mon); if (!bericht) return;
-  if (b.dataset.mbcsv) berichtLaden(bericht); else berichtDrucken(bericht, window.VORSTAND ? x : (x && berichtKern(x.bericht) === berichtKern(bericht) ? x : null));
+  const live = monatsBericht(mon), gleich = !!x && berichtKern(x.bericht) === berichtKern(live);
+  const bericht = window.VORSTAND && gleich ? x.bericht : live;
+  if (b.dataset.mbcsv) berichtLaden(bericht, gleich ? x : null); else berichtDrucken(bericht, gleich ? x : null);
 });
 
 function vAnalytics() {""")
