@@ -706,7 +706,7 @@ export function createHandler(db: Db, cfg: Config) {
     const doc = /^\/api\/dokumente\/([a-z0-9-]{1,40})$/.exec(path);
     if (doc && m === 'GET') {
       const u = requireUser(req);
-      if (u.role === 'vorstand') {
+      if (u.role === 'vorstand' || (istTrainer(u) && new URL(req.url ?? '/', 'http://x').searchParams.get('sicht') === 'vorstand')) {
         // Vorstand: nur lesen, nur was er braucht
         if (doc[1] !== 'teamzentrale') throw new HttpError(403, 'Nur für das Trainerteam.');
         const row = docLesen(doc[1]);
@@ -792,8 +792,10 @@ export function createHandler(db: Db, cfg: Config) {
     const mtime = statSync(file).mtimeMs, script = syncScript();
     if (!tzCache || tzCache.mtime !== mtime || tzCache.script !== script) tzCache = { mtime, script, html: prepareTeamzentrale(readFileSync(file, 'utf8'), script) };
     // Rolle für die Oberfläche (Spieler-App, Betreuer-Ansicht). Die Daten filtert ohnehin der Server.
-    const rolle = istTrainer(u) ? 'trainer' : u.role;
-    const info = JSON.stringify({ rolle, pid: u.pid ?? null, name: u.name }).replace(/</g, '\\u003c');
+    // Vorschau: Trainer sehen die App so, wie der Vorstand sie sieht (?vorschau=vorstand). Gespeichert wird dabei nichts.
+    const vorschau = istTrainer(u) && new URL(req.url ?? '/', 'http://x').searchParams.get('vorschau') === 'vorstand';
+    const rolle = vorschau ? 'vorstand' : istTrainer(u) ? 'trainer' : u.role;
+    const info = JSON.stringify({ rolle, pid: u.pid ?? null, name: u.name, ...(vorschau ? { vorschau: true } : {}) }).replace(/</g, '\\u003c');
     res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
     // Bis der gespeicherte Stand angewendet ist, den Inhalt verbergen (sonst blitzen kurz die Daten aus der Datei auf).
     const laden = '<style id="tz-laden">#main{visibility:hidden}</style><script>setTimeout(function(){var s=document.getElementById("tz-laden");if(s)s.remove();},10000);</script>';
