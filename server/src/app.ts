@@ -760,7 +760,9 @@ export function createHandler(db: Db, cfg: Config) {
     const rolle = istTrainer(u) ? 'trainer' : u.role;
     const info = JSON.stringify({ rolle, pid: u.pid ?? null, name: u.name }).replace(/</g, '\\u003c');
     res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
-    res.end(tzCache.html.replace('<head>', `<head><script>window.__11plan=${info};</script>`));
+    // Bis der gespeicherte Stand angewendet ist, den Inhalt verbergen (sonst blitzen kurz die Daten aus der Datei auf).
+    const laden = '<style id="tz-laden">#main{visibility:hidden}</style><script>setTimeout(function(){var s=document.getElementById("tz-laden");if(s)s.remove();},10000);</script>';
+    res.end(tzCache.html.replace('<head>', `<head><script>window.__11plan=${info};</script>${laden}`));
   }
 
   function serveStatic(res: ServerResponse, path: string) {

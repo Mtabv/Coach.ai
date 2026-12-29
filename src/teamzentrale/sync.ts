@@ -34,7 +34,7 @@ const NUR_ANSICHT = new Set([
   'calView', 'weekStart', 'showAbs', 'picked', 'activeSpot', 'trainTab', 'unitFilter', 'exFilter', 'exKind', 'exQ',
   'pickFor', 'moreUp', 'morePast', 'exId', 'trainEv', 'game', 'post', 'absForm', 'declining', 'editing', 'flash',
   'anaTab', 'anaPlayer', 'focusSug', 'setTab', 'pvTab', 'kSort', 'evFocus', 'evForm', 'nu', 'nuPhase', 'cmpA', 'cmpB',
-  'komTab', 'dragged', 'pvNow', 'msg', 'showEv', 'pvAna', 'spieler', 'absOpen', 'dashWeek', 'flashNext', 'dossierEnde', 'exEdit', 'prNeu', 'prEdit', 'pvMe', 'pvWoche', 'dutyForm', 'rideForm', 'inaktivForm', 'kaderInaktivAuf', 'kZusage', 'infoForm', 'kTab', 'tafelAktiv', 'tafelSpot', 'tafelHalbAuf', 'tafelDragged', 'tafelWerkzeug', 'tafelQuer', 'tafelTempo', 'tafelFarbe', 'probeForm', 'stdAuf', 'pvTafel', 'phTab', 'bibOrdner', 'bibSuche', 'bibTags', 'spTSuche', 'unitId', 'talkVon', 'aufgNeuAuf', 'impulseAuf',
+  'komTab', 'dragged', 'pvNow', 'msg', 'showEv', 'pvAna', 'spieler', 'absOpen', 'dashWeek', 'flashNext', 'dossierEnde', 'exEdit', 'prNeu', 'prEdit', 'pvMe', 'pvWoche', 'dutyForm', 'rideForm', 'inaktivForm', 'kaderInaktivAuf', 'kZusage', 'infoForm', 'kTab', 'tafelAktiv', 'tafelSpot', 'tafelHalbAuf', 'tafelDragged', 'tafelWerkzeug', 'tafelQuer', 'tafelTempo', 'tafelFarbe', 'probeForm', 'stdAuf', 'pvTafel', 'phTab', 'bibOrdner', 'bibSuche', 'bibTags', 'spTSuche', 'unitId', 'talkVon', 'aufgNeuAuf', 'impulseAuf', 'pvKalSicht', 'pvMonat', 'pvKalTag', 'readboxAuf',
 ]);
 
 const global = (name: string): unknown => {
@@ -367,13 +367,16 @@ async function holen() {
 // Standardbilder der Spielkleidung für die Teamzentrale (Spielvorbereitung › Kleidung)
 (window as unknown as { __11planKleidung?: unknown }).__11planKleidung = KLEIDUNG_BILDER;
 
+/** Inhalt sichtbar machen, sobald der gespeicherte Stand angewendet ist (siehe Server: #tz-laden). */
+const zeigen = () => document.getElementById('tz-laden')?.remove();
+
 async function start() {
   const st = await (await fetch('/api/status', { credentials: 'same-origin' })).json();
   if (!st.nutzer) { location.href = '/'; return; }
   // Spieler: eigene App, eigene Daten, keine gemeinsamen Speicherungen
   void dossierPdfStarten();
   kalenderAboStarten();
-  if (rolle.rolle === 'spieler') { await spielerStarten((d) => anwenden(d)); return; }
+  if (rolle.rolle === 'spieler') { await spielerStarten((d) => anwenden(d)).finally(zeigen); return; }
   kontoKasten(st.nutzer.name);
   if (rolle.rolle === 'betreuer') betreuerAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); aenderungenStarten(); }
   maskenDiktatStarten();
@@ -396,6 +399,7 @@ async function start() {
     status('Server nicht erreichbar. Eingaben werden gespeichert, sobald er wieder da ist.', 'warn');
     server = { version: 0, daten: dateiStand };
   }
+  zeigen();
   // Ab hier gilt jede Änderung als eigene: Stand merken, Stempel anzeigen.
   autorenMerken();
   void autorenStarten(st.nutzer.name);
