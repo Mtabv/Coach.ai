@@ -61,5 +61,20 @@ export function nutzungListe(db: Db, now = Date.now()): Nutzung[] {
   }));
 }
 
+/** Spieler hat das Dossier-PDF eines Spiels geöffnet. */
+export function dossierGeoeffnet(db: Db, userId: number, gid: string, now = Date.now()) {
+  db.prepare(`INSERT INTO dossier_gelesen (user_id, gid, erst_at, zuletzt_at, anzahl) VALUES (?, ?, ?, ?, 1)
+    ON CONFLICT (user_id, gid) DO UPDATE SET zuletzt_at = excluded.zuletzt_at, anzahl = anzahl + 1`).run(userId, gid, now, now);
+  aktivMerken(db, userId, now);
+}
+
+/** Je Spiel: welcher Spieler (pid) das Dossier wann geöffnet hat. */
+export function dossierLeser(db: Db): Record<string, Record<string, { erst: number; zuletzt: number; anzahl: number }>> {
+  const out: Record<string, Record<string, { erst: number; zuletzt: number; anzahl: number }>> = {};
+  for (const r of db.prepare("SELECT d.gid, u.pid, d.erst_at AS erst, d.zuletzt_at AS zuletzt, d.anzahl FROM dossier_gelesen d JOIN users u ON u.id = d.user_id WHERE u.role = 'spieler' AND u.pid IS NOT NULL").all() as unknown as { gid: string; pid: string; erst: number; zuletzt: number; anzahl: number }[])
+    (out[r.gid] ??= {})[r.pid] = { erst: r.erst, zuletzt: r.zuletzt, anzahl: r.anzahl };
+  return out;
+}
+
 /** Nur für Tests: Merker für „zuletzt geschrieben“ leeren. */
 export function nutzungZuruecksetzen() { zuletzt.clear(); }

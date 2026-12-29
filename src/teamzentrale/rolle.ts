@@ -8,6 +8,7 @@
  */
 import { fragenPruefen } from './fragen';
 import { frage } from './dialog';
+import { mitteilen } from './loeschen';
 
 type Obj = Record<string, unknown>;
 export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler'; pid: string | null; name: string }
@@ -61,7 +62,7 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
   // Andere Änderungen (Trainer, Mitspieler) regelmäßig holen – nicht, während jemand tippt
   setInterval(() => { const a = document.activeElement; if (!document.hidden && (!a || !a.matches('input, textarea, select'))) void laden(); }, 30_000);
   // Offen gesagt: was das Trainerteam über die Nutzung sieht
-  const hinweisNutzung = () => { const ph = document.querySelector('#main .phone'); if (ph && !document.querySelector('.nutzung-hinweis')) ph.insertAdjacentHTML('afterend', '<p class="note nutzung-hinweis" style="max-width:620px;margin:14px auto 0;padding:0 6px;font-size:12px">Das Trainerteam sieht, ob und wann du 11Plan zuletzt genutzt hast, nicht was du dir anschaust.</p>'); };
+  const hinweisNutzung = () => { const ph = document.querySelector('#main .phone'); if (ph && !document.querySelector('.nutzung-hinweis')) ph.insertAdjacentHTML('afterend', '<p class="note nutzung-hinweis" style="max-width:620px;margin:14px auto 0;padding:0 6px;font-size:12px">Das Trainerteam sieht, ob und wann du 11Plan zuletzt genutzt hast und ob du das Spieltagsdossier geöffnet hast, nicht was du dir sonst anschaust.</p>'); };
   new MutationObserver(hinweisNutzung).observe(document.getElementById('main') ?? document.body, { childList: true });
   hinweisNutzung();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void laden(); });
@@ -189,6 +190,36 @@ interface Nutzung { pid: string; name: string; seit: number | null; geoeffnet: n
 let zugaenge: Record<string, Nutzung> = {};
 const TAG = 86400000;
 
+/** Wer welches Spieltagsdossier geöffnet hat (für den Kasten in der Spielvorbereitung). */
+async function dossierLeserLaden() {
+  const [r, q] = await Promise.all([fetch('/api/dossier-gelesen', { credentials: 'same-origin' }), fetch('/api/dossier-pdf', { credentials: 'same-origin' })]);
+  if (q.ok) (window as unknown as { DOSSIER_PDFS?: unknown }).DOSSIER_PDFS = (await q.json() as { pdfs: unknown }).pdfs;
+  if (!r.ok) return;
+  (window as unknown as { DOSSIER_GELESEN?: unknown }).DOSSIER_GELESEN = (await r.json() as { gelesen: unknown }).gelesen;
+}
+/** Fenster mit änderbarem Text; Ergebnis null = abgebrochen. */
+function erinnernFragen(anzahl: number, vorschlag: string): Promise<string | null> {
+  return new Promise((fertig) => {
+    const bg = document.createElement('div'); bg.className = 'tz-dialog-bg';
+    bg.innerHTML = `<div class="tz-dialog card" role="dialog" aria-modal="true" aria-labelledby="tze-t"><h3 id="tze-t">${anzahl} ${anzahl === 1 ? 'Spieler' : 'Spieler'} ans Dossier erinnern?</h3>
+      <p class="sub">Nur die verfügbaren Spieler, die das Dossier noch nicht geöffnet haben. Sie bekommen die Nachricht in der Spieler-App und, wenn eingeschaltet, als Push.</p>
+      <textarea class="f" rows="3" aria-label="Nachricht">${esc(vorschlag)}</textarea>
+      <div class="tz-dialog-k"><button class="btn ghost" data-w="nein">Abbrechen</button><button class="btn" data-w="ja">Erinnern</button></div></div>`;
+    const zu = (w: string | null) => { bg.remove(); document.removeEventListener('keydown', taste); fertig(w); };
+    const taste = (e: KeyboardEvent) => { if (e.key === 'Escape') zu(null); };
+    document.addEventListener('keydown', taste);
+    bg.addEventListener('click', (e) => { const w = (e.target as HTMLElement).closest<HTMLElement>('[data-w]')?.dataset.w; if (e.target === bg || w === 'nein') zu(null); else if (w === 'ja') zu(bg.querySelector('textarea')!.value.trim() || null); });
+    document.body.appendChild(bg); bg.querySelector('textarea')!.focus();
+  });
+}
+document.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-dossiererinnern]'); if (!t) return;
+  e.preventDefault();
+  const an = (t.dataset.an || '').split(',').filter(Boolean);
+  void erinnernFragen(an.length, t.dataset.text || '')
+    .then((text) => { if (!text) return; mitteilen(an, text, 'Erinnerung Spieltagsdossier'); neuZeichnen(); hinweis(`Erinnerung an ${an.length} Spieler geschickt.`); });
+});
+
 async function zugaengeLaden() {
   const r = await fetch('/api/spieler/links', { credentials: 'same-origin' });
   if (!r.ok) return;
@@ -197,6 +228,7 @@ async function zugaengeLaden() {
   // Für „Offene Aufgaben“: Link seit mindestens 3 Tagen da, aber nie geöffnet
   const jetzt = Date.now();
   (window as unknown as { APP_NUTZUNG?: unknown }).APP_NUTZUNG = {
+    push: Object.fromEntries(b.zugaenge.filter((z) => z.push).map((z) => [z.pid, true])),
     nichtGeoeffnet: aktiveSpieler().filter((p) => { const z = zugaenge[p.id]; return z?.seit && !z.geoeffnet && !z.angemeldet && jetzt - z.seit >= 3 * TAG; }).map((p) => p.name),
   };
 }
@@ -263,7 +295,15 @@ function nutzungProfil(pid: string): string {
     <div class="nz-profil-zeile"><span><span class="nz-ampel ${a[0]}"></span><b>${esc(a[1])}</b></span>
       <span class="note">Link erzeugt: ${z?.seit ? datumKurz(z.seit) : '–'} · erstmals geöffnet: ${z?.geoeffnet ? wannText(z.geoeffnet) : z?.angemeldet ? 'vor Messbeginn' : '–'} · zuletzt aktiv: ${wannText(z?.zuletzt ?? null)} · Benachrichtigungen ${z?.push ? 'an' : 'aus'} · App ${z?.installiert ? 'installiert' : 'nicht installiert'}</span></div>
     <div class="nz-profil-zeile"><span class="note">Aktive Tage in den letzten 4 Wochen: <b>${z?.tage.length ?? 0}</b></span>${tagePunkte(z)}</div>
+    ${dossierZeile(pid)}
     <div class="nz-profil-zeile">${linkKnoepfe(p, z)}${linkFeld(p)}<a class="note" href="#kader" data-kz="kTab:nutzung">Alle Spieler ansehen ›</a></div></div>`;
+}
+
+function dossierZeile(pid: string) {
+  const f = (window as unknown as { dossierBilanz?: (pid: string) => { von: number; auf: number } }).dossierBilanz;
+  if (typeof f !== 'function' || !(window as unknown as { DOSSIER_GELESEN?: unknown }).DOSSIER_GELESEN) return '';
+  const { von, auf } = f(pid);
+  return `<div class="nz-profil-zeile"><span class="note">Spieltagsdossiers geöffnet: <b>${auf} von ${von}</b> (freigegebene Spiele, bei denen er verfügbar war)</span></div>`;
 }
 
 async function linkKlick(t: HTMLElement) {
@@ -400,10 +440,10 @@ export async function trainerZugaenge() {
     .nz-profil { display: grid; gap: 10px; margin-bottom: 14px; } .nz-profil-zeile { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
   `;
   document.head.appendChild(css);
-  await Promise.all([zugaengeLaden(), teamLaden()]);
+  await Promise.all([zugaengeLaden(), teamLaden(), dossierLeserLaden()]);
   neuZeichnen(); // Aufgabe „Link noch nicht geöffnet“ im Dashboard
   // Nutzung alle 5 Minuten neu holen, solange die Seite offen ist
-  setInterval(() => { if (!document.hidden) void zugaengeLaden().then(() => { document.querySelectorAll<HTMLElement>('[data-nutzung11]').forEach((el) => { el.dataset.html = ''; }); zugaengeKarte(); }); }, 5 * 60_000);
+  setInterval(() => { if (!document.hidden) void Promise.all([zugaengeLaden(), dossierLeserLaden()]).then(() => { neuZeichnen(); document.querySelectorAll<HTMLElement>('[data-nutzung11]').forEach((el) => { el.dataset.html = ''; }); zugaengeKarte(); }); }, 5 * 60_000);
   const karten = () => { zugaengeKarte(); teamKarte(); };
   let geplant = false;
   new MutationObserver(() => { if (geplant) return; geplant = true; requestAnimationFrame(() => { geplant = false; karten(); }); }).observe(document.body, { childList: true, subtree: true });
@@ -452,14 +492,14 @@ export async function dossierPdfStarten() {
     const r = await fetch(`/api/dossier-pdf/${encodeURIComponent(feld.dataset.gid!)}`, { method: 'PUT', headers: { 'X-CoachAI': '1', 'Content-Type': 'application/pdf' }, credentials: 'same-origin', body: datei });
     const b = await r.json().catch(() => ({})) as { fehler?: string };
     hinweis(r.ok ? 'Dossier freigegeben – die Spieler sehen es jetzt unter „Spiel“.' : b.fehler || 'Hochladen hat nicht geklappt.');
-    await pdfsLaden(); pdfFelder();
+    await pdfsLaden(); pdfFelder(); if (rolle.rolle === 'trainer') void dossierLeserLaden().then(neuZeichnen);
   });
   document.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pdfweg]'); if (!b) return;
     const feld = b.closest<HTMLElement>('.dossier-pdf')!;
     if (!(await frage('Freigabe zurücknehmen? Die Spieler sehen das Dossier dann nicht mehr.', { ja: 'Zurücknehmen' }))) return;
     await fetch(`/api/dossier-pdf/${encodeURIComponent(feld.dataset.gid!)}`, { method: 'DELETE', headers: HEADERS, credentials: 'same-origin' });
-    await pdfsLaden(); pdfFelder();
+    await pdfsLaden(); pdfFelder(); if (rolle.rolle === 'trainer') void dossierLeserLaden().then(neuZeichnen);
   });
 }
 

@@ -151,6 +151,15 @@ const MIGRATIONS: string[] = [
      tag TEXT NOT NULL,
      PRIMARY KEY (user_id, tag)
    );`,
+  // Wer das freigegebene Spieltagsdossier geöffnet hat (nur Spieler, nur fürs Trainerteam sichtbar).
+  `CREATE TABLE dossier_gelesen (
+     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+     gid TEXT NOT NULL,
+     erst_at INTEGER NOT NULL,
+     zuletzt_at INTEGER NOT NULL,
+     anzahl INTEGER NOT NULL DEFAULT 1,
+     PRIMARY KEY (user_id, gid)
+   );`,
 ];
 
 export function openDb(file: string): Db {

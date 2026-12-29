@@ -13,7 +13,7 @@ import { pdfSeitenZeichnen } from './pdfSeiten.js';
 import { WordFehler, wordZuPdf } from './wordPdf.js';
 import { KiFehler, KI_MODELL, type KiAnfrage, type PdfAnalyse } from './ki.js';
 import { realAusHtml, type FragenDienst, type Nachricht } from './kiFragen.js';
-import { aktivMerken, linkGeoeffnet, nutzungListe } from './nutzung.js';
+import { aktivMerken, dossierGeoeffnet, dossierLeser, linkGeoeffnet, nutzungListe } from './nutzung.js';
 import { vorschlagAnwenden, vorschlagPruefen, VorschlagsFehler, type Vorschlag, type Vorschau } from './kiAktionen.js';
 import { kalenderIcs } from './kalender.js';
 import { aenderungenErmitteln, beschreiben, gleich, lesen, setzen, type Schritt } from './protokoll.js';
@@ -623,6 +623,10 @@ export function createHandler(db: Db, cfg: Config) {
       return res.end(datei);
     }
     // ---------- Spieltagsdossier als PDF: Trainer gibt frei, alle Angemeldeten können es ansehen ----------
+    if (path === '/api/dossier-gelesen' && m === 'GET') {
+      requireTrainer(req);
+      return send(res, 200, { gelesen: dossierLeser(db) });
+    }
     if (path === '/api/dossier-pdf' && m === 'GET') {
       requireUser(req);
       const ord = cfg.dossierOrdner, liste: Record<string, { am: string; kb: number }> = {};
@@ -634,8 +638,9 @@ export function createHandler(db: Db, cfg: Config) {
       if (!cfg.dossierOrdner) throw new HttpError(503, 'Auf diesem Server nicht eingerichtet.');
       const datei = join(cfg.dossierOrdner, `${dpdf[1]}.pdf`);
       if (m === 'GET') {
-        requireUser(req);
+        const u = requireUser(req);
         if (!existsSync(datei)) throw new HttpError(404, 'Für dieses Spiel ist noch kein Dossier freigegeben.');
+        if (u.role === 'spieler') dossierGeoeffnet(db, u.id, dpdf[1]);
         res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': statSync(datei).size, 'Content-Disposition': `inline; filename="Spieltagsdossier-${dpdf[1]}.pdf"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
         createReadStream(datei).pipe(res); return;
       }

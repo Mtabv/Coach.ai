@@ -122,6 +122,10 @@ Gesprächsimpulse und KI-Erkenntnisse werden aus den Daten des letzten Baus bere
   - Gemessen wird nur, ob und wann jemand die App nutzt (höchstens alle 15 Minuten ein Eintrag „zuletzt aktiv“, je Tag ein Eintrag „war da“, 120 Tage aufbewahrt), nicht welche Seiten. Gezählt wird nur, wenn die App sichtbar ist. In der Spieler-App steht das in einem Satz unter der Ansicht.
   - Wer seinen Link vor dem Einbau geöffnet hat, steht als „angemeldet (vor Beginn der Messung)“ da, bis er die App wieder nutzt.
   - Offene Aufgabe im Dashboard: „N Spieler haben den App-Link noch nicht geöffnet“, wenn ein Link seit 3 Tagen ungeöffnet ist.
+- **Wer das Spieltagsdossier geöffnet hat** (Patch `r91`, Tabelle `dossier_gelesen`, `GET /api/dossier-gelesen` nur Trainerteam): Öffnet ein Spieler das freigegebene Dossier-PDF, merkt sich der Server erstes und letztes Öffnen und wie oft. Der Kasten in der Spielvorbereitung zeigt „geöffnet von X von Y verfügbaren Spielern“ mit drei Listen: Geöffnet, Noch nicht, Nicht verfügbar.
+  - Verfügbar heißt: am Spieltag aktiv, keine Abwesenheit oder Verletzung eingetragen und nicht abgesagt. Wer nicht verfügbar ist, zählt nicht mit.
+  - „Erinnern“ schickt nur den verfügbaren Spielern, die es noch nicht geöffnet haben, eine Nachricht (Text änderbar) in der Spieler-App und per Push, wenn eingeschaltet.
+  - Ab dem Tag vor dem Spiel steht im Dashboard „N Spieler haben das Dossier noch nicht geöffnet“. Im Spielerprofil: „Spieltagsdossiers geöffnet: X von Y“.
 - Datenbank: Migration 3 baut die Tabelle `users` um (Rollen, `pid`) und legt `zugangslinks`, `push_abos`, `erledigt` an. Vor jedem Umbau liegt eine Sicherung `coachai.db.vor-vN` im Datenordner.
 
 ### Push und Zeitplan

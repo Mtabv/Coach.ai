@@ -274,6 +274,17 @@ describe('Server', () => {
     expect(r.headers.get('content-type')).toBe('application/pdf');
     expect(await r.text()).toBe('%PDF-1.7 test');
     expect((await fetch(base + '/api/dossier-pdf/g1')).status).toBe(401);
+    // Wer es geöffnet hat: nur Spieler zählen, nur das Trainerteam sieht es
+    expect((await call('/api/dossier-gelesen', { jar: trainer })).json.gelesen).toEqual({});
+    const l = await call('/api/spieler/links', { method: 'POST', jar: trainer, body: { pid: 'p-b', name: 'Bernd B' } });
+    const sr = await fetch(base + String(l.json.link).replace('https://coach.example.de', ''), { redirect: 'manual' });
+    const sp: Jar = { cookie: String(sr.headers.get('set-cookie')).split(';')[0] };
+    await fetch(base + '/api/dossier-pdf/g1', { headers: { Cookie: sp.cookie } });
+    await fetch(base + '/api/dossier-pdf/g1', { headers: { Cookie: sp.cookie } });
+    const gel = (await call('/api/dossier-gelesen', { jar: trainer })).json.gelesen;
+    expect(Object.keys(gel.g1)).toEqual(['p-b']);
+    expect(gel.g1['p-b'].anzahl).toBe(2);
+    expect((await call('/api/dossier-gelesen', { jar: sp })).status).toBe(403);
     expect((await call('/api/dossier-pdf/g1', { method: 'DELETE', jar: trainer })).status).toBe(200);
     expect((await fetch(base + '/api/dossier-pdf/g1', { headers: { Cookie: trainer.cookie } })).status).toBe(404);
   });
