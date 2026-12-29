@@ -43,6 +43,10 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
     body.spielermodus #main > .grid { display: block !important; }
     body.spielermodus .phone { border: 0; border-radius: 0; max-width: 620px; margin: 0 auto; padding: 4px 2px; background: transparent; }
     body.spielermodus .phone-h b { font-size: 20px; }
+    /* Kopfzeile mit Reitern bleibt oben stehen */
+    body.spielermodus .phone-h { position: sticky; top: 0; z-index: 6; background: var(--bg); padding: 10px 2px 6px; margin: -10px -2px 0; }
+    body.spielermodus .phone > .ptabs { position: sticky; top: var(--kopf-h, 44px); z-index: 6; background: var(--bg); padding: 2px 0 8px; box-shadow: 0 6px 8px -8px rgba(0,0,0,.6); }
+    body.spielermodus .phone-h [data-spieler] { cursor: default; }
     .push-karte { display: grid; gap: 6px; }
   `;
   document.head.appendChild(css);
@@ -61,6 +65,12 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
   await laden();
   // Andere Änderungen (Trainer, Mitspieler) regelmäßig holen – nicht, während jemand tippt
   setInterval(() => { const a = document.activeElement; if (!document.hidden && (!a || !a.matches('input, textarea, select'))) void laden(); }, 30_000);
+  // Profil oben (und andere Spieler-Verweise) führen in der Spieler-App nirgendwohin – sonst blitzt kurz die Trainerseite auf
+  window.addEventListener('click', (e) => { const t = (e.target as HTMLElement).closest('[data-spieler], a[href="#spieler"]'); if (t) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  // Höhe der Kopfzeile für die fixierten Reiter
+  const kopfMessen = () => { const k = document.querySelector<HTMLElement>('#main .phone-h'); if (k) document.documentElement.style.setProperty('--kopf-h', `${k.offsetHeight}px`); };
+  new MutationObserver(kopfMessen).observe(document.getElementById('main') ?? document.body, { childList: true });
+  window.addEventListener('resize', kopfMessen); kopfMessen();
   // Was das Trainerteam über die Nutzung sieht, steht im Reiter „App“ › „Dein Zugang und deine Daten“.
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void laden(); });
 
