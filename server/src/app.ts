@@ -7,7 +7,7 @@ import {
   hashPassword, noteAttempt, openInvite, tooManyAttempts, useInvite, userForSession, verifyPassword, type User,
   istTrainer, spielerKonto, spielerLinkErzeugen, spielerLinkEinloesen, spielerSessionTage,
 } from './auth.js';
-import { AktionsFehler, betreuerSicht, betreuerUebernehmen, dienstErinnerungen, dienstUmlegen, neueMitteilungen, spielerAktion, spielerSicht, type Daten } from './rollen.js';
+import { AktionsFehler, betreuerSicht, betreuerUebernehmen, vorstandSicht, dienstErinnerungen, dienstUmlegen, neueMitteilungen, spielerAktion, spielerSicht, type Daten } from './rollen.js';
 import { reinerText, type PushDienst } from './push.js';
 import { pdfSeitenZeichnen } from './pdfSeiten.js';
 import { WordFehler, wordZuPdf } from './wordPdf.js';
@@ -233,7 +233,7 @@ export function createHandler(db: Db, cfg: Config) {
     if (path === '/api/einladungen' && m === 'POST') {
       const u = requireTrainer(req), b = await readJson(req).catch(() => ({} as Record<string, unknown>));
       // Alle im Trainerteam sind gleichberechtigt und dürfen Trainer oder Betreuer einladen.
-      const rolle = b.rolle === 'betreuer' ? 'betreuer' : 'trainer';
+      const rolle = b.rolle === 'betreuer' ? 'betreuer' : b.rolle === 'vorstand' ? 'vorstand' : 'trainer';
       const t = createInvite(db, u.id, rolle);
       return send(res, 201, { link: `${cfg.publicUrl.replace(/\/$/, '')}/#einladung/${t}`, gueltigTage: 7, rolle });
     }
@@ -287,10 +287,10 @@ export function createHandler(db: Db, cfg: Config) {
       const trainer = (db.prepare("SELECT COUNT(*) AS n FROM users WHERE role IN ('trainer','co-trainer')").get() as { n: number }).n;
       const istT = ziel.role === 'trainer' || ziel.role === 'co-trainer';
       if (m === 'PATCH') {
-        const b = await readJson(req), rolle = b.rolle === 'betreuer' ? 'betreuer' : b.rolle === 'trainer' ? 'trainer' : '';
+        const b = await readJson(req), rolle = b.rolle === 'betreuer' || b.rolle === 'vorstand' || b.rolle === 'trainer' ? b.rolle : '';
         if (!rolle) throw new HttpError(400, 'Unbekannte Rolle.');
-        if (istT && rolle === 'betreuer' && trainer <= 1) throw new HttpError(400, 'Es muss mindestens ein Trainer bleiben.');
-        db.prepare("UPDATE users SET role = ?, ki_frei = CASE WHEN ? = 'betreuer' THEN 0 ELSE ki_frei END WHERE id = ?").run(rolle, rolle, id);
+        if (istT && rolle !== 'trainer' && trainer <= 1) throw new HttpError(400, 'Es muss mindestens ein Trainer bleiben.');
+        db.prepare("UPDATE users SET role = ?, ki_frei = CASE WHEN ? <> 'trainer' THEN 0 ELSE ki_frei END WHERE id = ?").run(rolle, rolle, id);
         return send(res, 200, { ok: true });
       }
       if (istT && trainer <= 1) throw new HttpError(400, 'Es muss mindestens ein Trainer bleiben.');
@@ -313,7 +313,7 @@ export function createHandler(db: Db, cfg: Config) {
     }
     // ---------- Spieler-Zugänge (persönliche Links) ----------
     if (path === '/api/spieler/links' && m === 'GET') {
-      requireTrainer(req);
+      requireStab(req); // Trainerteam und Teammanager (nur ansehen; Links erzeugen nur Trainer)
       return send(res, 200, { zugaenge: nutzungListe(db) });
     }
     if (path === '/api/spieler/links' && m === 'POST') {
@@ -623,6 +623,32 @@ export function createHandler(db: Db, cfg: Config) {
       return res.end(datei);
     }
     // ---------- Spieltagsdossier als PDF: Trainer gibt frei, alle Angemeldeten können es ansehen ----------
+    // ---------- Monatsberichte: Trainer gibt frei, Vorstand bekommt Push und lädt herunter ----------
+    if (path === '/api/monatsberichte' && m === 'GET') {
+      const u = requireUser(req);
+      if (!istTrainer(u) && u.role !== 'vorstand') throw new HttpError(403, 'Nicht freigegeben.');
+      const rows = db.prepare('SELECT b.monat, b.json, b.freigegeben_at AS am, u.name AS von FROM monatsberichte b LEFT JOIN users u ON u.id = b.freigegeben_von ORDER BY b.monat DESC').all() as { monat: string; json: string; am: number; von: string | null }[];
+      return send(res, 200, { berichte: rows.map((r) => ({ monat: r.monat, am: r.am, von: r.von, bericht: JSON.parse(r.json) })) });
+    }
+    const mb = /^\/api\/monatsberichte\/(\d{4}-\d{2})$/.exec(path);
+    if (mb && m === 'PUT') {
+      const u = requireTrainer(req), b = await readJson(req);
+      if (!b.bericht || typeof b.bericht !== 'object') throw new HttpError(400, 'Bericht fehlt.');
+      const json = JSON.stringify(b.bericht);
+      if (json.length > 2_000_000) throw new HttpError(413, 'Der Bericht ist zu groß.');
+      const neu = !db.prepare('SELECT 1 FROM monatsberichte WHERE monat = ?').get(mb[1]);
+      db.prepare('INSERT INTO monatsberichte (monat, json, freigegeben_von, freigegeben_at) VALUES (?, ?, ?, ?) ON CONFLICT (monat) DO UPDATE SET json = excluded.json, freigegeben_von = excluded.freigegeben_von, freigegeben_at = excluded.freigegeben_at').run(mb[1], json, u.id, Date.now());
+      const vorstand = (db.prepare("SELECT id FROM users WHERE role = 'vorstand'").all() as { id: number }[]).map((x) => x.id);
+      const name = new Date(`${mb[1]}-15T12:00:00Z`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric', timeZone: 'Europe/Berlin' });
+      let gepusht = 0;
+      if (vorstand.length && cfg.push) gepusht = await cfg.push.senden(vorstand, { title: '11Plan', body: neu ? `Neue Auswertung ${name} ist da.` : `Die Auswertung ${name} wurde aktualisiert.`, url: '/teamzentrale#monatsbericht' }).catch(() => 0);
+      return send(res, 200, { ok: true, vorstand: vorstand.length, gepusht });
+    }
+    if (mb && m === 'DELETE') {
+      requireTrainer(req);
+      db.prepare('DELETE FROM monatsberichte WHERE monat = ?').run(mb[1]);
+      return send(res, 200, { ok: true });
+    }
     if (path === '/api/dossier-gelesen' && m === 'GET') {
       requireTrainer(req);
       return send(res, 200, { gelesen: dossierLeser(db) });
@@ -679,7 +705,16 @@ export function createHandler(db: Db, cfg: Config) {
     }
     const doc = /^\/api\/dokumente\/([a-z0-9-]{1,40})$/.exec(path);
     if (doc && m === 'GET') {
-      const u = requireStab(req);
+      const u = requireUser(req);
+      if (u.role === 'vorstand') {
+        // Vorstand: nur lesen, nur was er braucht
+        if (doc[1] !== 'teamzentrale') throw new HttpError(403, 'Nur für das Trainerteam.');
+        const row = docLesen(doc[1]);
+        if (!row) return send(res, 200, { version: 0, inhalt: null });
+        const t = JSON.parse(row.json) as { basis?: Daten; daten?: Daten };
+        return send(res, 200, { version: row.version, inhalt: { basis: t.basis ? vorstandSicht(t.basis) : t.basis, daten: vorstandSicht(t.daten ?? {}) }, geaendertAm: row.updated_at, geaendertVon: row.von });
+      }
+      requireStab(req);
       if (!istTrainer(u) && doc[1] !== 'teamzentrale') throw new HttpError(403, 'Nur für das Trainerteam.');
       const row = docLesen(doc[1]);
       if (!row) return send(res, 200, { version: 0, inhalt: null });
@@ -813,7 +848,7 @@ export function createHandler(db: Db, cfg: Config) {
         const u = db.prepare('SELECT u.id, u.role, u.pid FROM kalender_abos k JOIN users u ON u.id = k.user_id WHERE k.token = ?').get(kal[1]) as { id: number; role: string; pid: string | null } | undefined;
         if (!u) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Dieser Kalender-Link gilt nicht mehr.'); }
         const d = tzDaten().daten;
-        const sicht = u.role === 'spieler' && u.pid ? spielerSicht(d, u.pid) : u.role === 'betreuer' ? betreuerSicht(d) : d;
+        const sicht = u.role === 'spieler' && u.pid ? spielerSicht(d, u.pid) : u.role === 'betreuer' ? betreuerSicht(d) : u.role === 'vorstand' ? vorstandSicht(d) : d;
         const ics = kalenderIcs(sicht, { pid: u.role === 'spieler' ? u.pid : null, name: '11Plan' });
         res.writeHead(200, { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="11plan.ics"', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
         return res.end(ics);

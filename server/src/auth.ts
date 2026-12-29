@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { Db } from './db.js';
 
-export type Role = 'trainer' | 'co-trainer' | 'betreuer' | 'spieler';
+export type Role = 'trainer' | 'co-trainer' | 'betreuer' | 'spieler' | 'vorstand';
 export interface User { id: number; email: string; name: string; role: Role; pid?: string | null }
 /** Volle Rechte: Trainer (früher auch „co-trainer“). */
 export const istTrainer = (u: User | null | undefined) => !!u && (u.role === 'trainer' || u.role === 'co-trainer');

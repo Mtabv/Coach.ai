@@ -11,7 +11,7 @@ import { frage } from './dialog';
 import { mitteilen } from './loeschen';
 
 type Obj = Record<string, unknown>;
-export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler'; pid: string | null; name: string }
+export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler' | 'vorstand'; pid: string | null; name: string }
 export const rolle: Rolle = (window as unknown as { __11plan?: Rolle }).__11plan ?? { rolle: 'trainer', pid: null, name: '' };
 
 const global = (n: string): unknown => { try { return (0, eval)(n); } catch { return undefined; } };
@@ -162,17 +162,41 @@ function pushKarte() {
 // Betreuer
 // =====================================================================================================
 
-const BETREUER_SEITEN = ['kalender', 'kader', 'spieler', 'training', 'einheit', 'uebung', 'spielersicht'];
+const BETREUER_SEITEN = ['kalender', 'kader', 'spieler', 'training', 'einheit', 'uebung', 'spielersicht', 'dossiers'];
+const VORSTAND_SEITEN = ['monatsbericht', 'analytics', 'dossiers'];
+
+/** Nur bestimmte Seiten zeigen (Teammanager, Vorstand). */
+function seitenBeschraenken(seiten: string[], start: string, klasse: string) {
+  document.body.classList.add(klasse);
+  (window as unknown as { BETREUER_SEITEN?: string[] }).BETREUER_SEITEN = seiten;
+  const nav = seiten.map((s) => `:not([href="#${s}"])`).join('');
+  const css = document.createElement('style');
+  css.textContent = `body.${klasse} #nav a${nav} { display: none !important; } body.${klasse} #nav .navsep { display: none; }`;
+  document.head.appendChild(css);
+  const pruefen = () => { const h = location.hash.slice(1) || 'dashboard'; if (!seiten.includes(h)) location.hash = start; };
+  window.addEventListener('hashchange', pruefen);
+  pruefen();
+}
+
+/** Vorstand: nur lesen – Monatsberichte, Analytics (ohne Noten und Gespräche), Dossiers. */
+export function vorstandAnpassen() {
+  (window as unknown as { VORSTAND?: boolean }).VORSTAND = true;
+  seitenBeschraenken(VORSTAND_SEITEN, 'monatsbericht', 'vorstandmodus');
+  const css = document.createElement('style');
+  css.textContent = 'body.vorstandmodus .kz-neu, body.vorstandmodus .ki-leiste, body.vorstandmodus [data-talk], body.vorstandmodus .askbox { display: none !important; }';
+  document.head.appendChild(css);
+  void monatsberichteLaden();
+  const r = (window as unknown as { render?: () => void }).render; if (typeof r === 'function') r();
+}
 
 export function betreuerAnpassen() {
-  document.body.classList.add('betreuermodus');
-  // Die Symbolleiste zeigt Betreuern nur Bereiche und Reiter mit erlaubten Seiten.
-  (window as unknown as { BETREUER_SEITEN?: string[] }).BETREUER_SEITEN = BETREUER_SEITEN;
+  seitenBeschraenken(BETREUER_SEITEN, 'kalender', 'betreuermodus');
+  // App-Nutzung ansehen (Links erzeugen und sperren nur Trainer)
+  void zugaengeLaden().then(() => { neuZeichnen(); zugaengeKarte(); });
+  new MutationObserver(() => { zugaengeKarte(); nachrichtKarte(); }).observe(document.getElementById('main') ?? document.body, { childList: true });
   const css = document.createElement('style');
-  const nav = BETREUER_SEITEN.map((s) => `:not([href="#${s}"])`).join('');
   css.textContent = `
-    body.betreuermodus #nav a${nav} { display: none !important; }
-    body.betreuermodus #nav .navsep { display: none; }
+    body.betreuermodus [data-zg], body.betreuermodus [data-zgsperren] { display: none !important; }
     /* Training nur ansehen */
     body.betreuermodus [data-assign], body.betreuermodus [data-exremove], body.betreuermodus [data-exup], body.betreuermodus .exdrop,
     body.betreuermodus [data-pickfor], body.betreuermodus [data-suggest], body.betreuermodus [data-take], body.betreuermodus [data-useunit],
@@ -182,11 +206,71 @@ export function betreuerAnpassen() {
     body.betreuermodus .unitview { grid-template-columns: 1fr !important; }
   `;
   document.head.appendChild(css);
-  const pruefen = () => { const h = location.hash.slice(1) || 'dashboard'; if (!BETREUER_SEITEN.includes(h)) location.hash = 'kalender'; };
-  window.addEventListener('hashchange', pruefen);
-  pruefen();
   const r = (window as unknown as { render?: () => void }).render; if (typeof r === 'function') r();
 }
+
+/** Teammanager: Nachricht an Spieler (in der Spieler-App und per Push), oben in der Kaderliste. */
+function nachrichtKarte() {
+  const main = document.getElementById('main');
+  if (!main || location.hash !== '#kader' || (state().kTab ?? 'liste') !== 'liste' || main.querySelector('.tm-nachricht')) return;
+  const kopf = main.querySelector('.head'); if (!kopf) return;
+  const ps = aktiveSpieler();
+  const k = document.createElement('details'); k.className = 'card tm-nachricht';
+  k.innerHTML = `<summary><b>✉️ Nachricht an Spieler</b> <span class="note">· erscheint in der Spieler-App und als Push</span></summary>
+    <div class="grid" style="gap:8px;margin-top:10px">
+      <div class="row" style="gap:12px"><label class="row"><input type="radio" name="tm-an" value="alle" checked> Alle (${ps.length})</label><label class="row"><input type="radio" name="tm-an" value="auswahl"> Auswahl</label></div>
+      <div class="tm-auswahl" hidden>${ps.map((p) => `<label class="row note"><input type="checkbox" value="${esc(p.id)}"> ${esc(p.name)}</label>`).join('')}</div>
+      <textarea class="f" rows="3" placeholder="z. B. Denkt bitte an die Zusage für Sonntag." aria-label="Nachricht"></textarea>
+      <div class="row"><button class="btn small" data-tmsenden="1">Senden</button></div></div>`;
+  kopf.after(k);
+  k.addEventListener('change', () => { (k.querySelector('.tm-auswahl') as HTMLElement).hidden = k.querySelector<HTMLInputElement>('input[name=tm-an]:checked')?.value !== 'auswahl'; });
+  k.addEventListener('click', async (e) => {
+    if (!(e.target as HTMLElement).closest('[data-tmsenden]')) return;
+    const text = k.querySelector('textarea')!.value.trim();
+    if (!text) { hinweis('Bitte eine Nachricht schreiben.'); return; }
+    const alle = k.querySelector<HTMLInputElement>('input[name=tm-an]:checked')?.value === 'alle';
+    const an = alle ? ps.map((p) => p.id) : [...k.querySelectorAll<HTMLInputElement>('.tm-auswahl input:checked')].map((x) => x.value);
+    if (!an.length) { hinweis('Bitte mindestens einen Spieler wählen.'); return; }
+    if (!(await frage(`Nachricht an ${alle ? 'alle' : an.length} Spieler senden?`, { ja: 'Senden' }))) return;
+    mitteilen(an, text, 'Nachricht vom Teammanager');
+    k.querySelector('textarea')!.value = ''; k.open = false; neuZeichnen();
+    hinweis(`Nachricht an ${an.length} Spieler geschickt.`);
+  });
+}
+
+// =====================================================================================================
+// Monatsberichte (Trainer geben frei, Vorstand liest)
+// =====================================================================================================
+
+async function monatsberichteLaden() {
+  const r = await fetch('/api/monatsberichte', { credentials: 'same-origin' });
+  if (!r.ok) return;
+  (window as unknown as { MONATSBERICHTE?: unknown }).MONATSBERICHTE = (await r.json() as { berichte: unknown }).berichte;
+  neuZeichnen();
+}
+const monatText = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+document.addEventListener('click', (e) => {
+  const t = (e.target as HTMLElement).closest<HTMLElement>('[data-mbfrei],[data-mbweg]'); if (!t) return;
+  e.preventDefault();
+  void (async () => {
+    if (t.dataset.mbfrei) {
+      const m = t.dataset.mbfrei;
+      const f = (window as unknown as { monatsBericht?: (m: string) => Obj }).monatsBericht; if (typeof f !== 'function') return;
+      const bericht = f(m);
+      const hw = (bericht.hinweise as string[] | undefined)?.length ?? 0;
+      if (!(await frage(`Monatsbericht ${monatText(m)} freigeben?\n\nIch bestätige: Die Daten für ${monatText(m)} sind vollständig und korrekt erfasst (Anwesenheit, Absagen, Spielberichte).${hw ? `\n\nAchtung: Es gibt noch ${hw} Hinweis${hw > 1 ? 'e' : ''} zur Datenlage.` : ''}\n\nDer Vorstand sieht den Bericht dann und bekommt eine Benachrichtigung.`, { ja: 'Bestätigen und freigeben' }))) return;
+      const r = await fetch(`/api/monatsberichte/${m}`, { method: 'PUT', headers: HEADERS, credentials: 'same-origin', body: JSON.stringify({ bericht }) });
+      const b = await r.json().catch(() => ({})) as { vorstand?: number; gepusht?: number; fehler?: string };
+      if (!r.ok) { hinweis(b.fehler || 'Freigeben hat nicht geklappt.'); return; }
+      hinweis(b.vorstand ? `Freigegeben. Der Vorstand wurde benachrichtigt${b.gepusht ? '' : ' (sobald er Benachrichtigungen eingeschaltet hat, kommt auch ein Push)'}.` : 'Freigegeben. Noch hat niemand die Rolle Vorstand – lade ihn unter Einstellungen › Team & Zugänge ein.');
+    } else {
+      if (!(await frage(`Freigabe für ${monatText(t.dataset.mbweg!)} zurücknehmen? Der Vorstand sieht den Bericht dann nicht mehr.`, { ja: 'Zurücknehmen', gefahr: true }))) return;
+      await fetch(`/api/monatsberichte/${t.dataset.mbweg}`, { method: 'DELETE', headers: HEADERS, credentials: 'same-origin' });
+      hinweis('Freigabe zurückgenommen.');
+    }
+    await monatsberichteLaden();
+  })();
+});
 
 // =====================================================================================================
 // Trainer: Spieler-Zugänge (persönliche Links) im Kader
@@ -361,6 +445,11 @@ interface Einladung { id: number; role: string; bis: number; von: string | null 
 let team: { ich: number; nutzer: Konto[]; einladungen: Einladung[]; kiBereit?: boolean } | null = null;
 let neueEinladung = '';
 const istTrainerRolle = (r: string) => r === 'trainer' || r === 'co-trainer';
+/** Anzeige-Namen der Rollen (intern heißt der Teammanager weiter „betreuer“). */
+export const ROLLEN_NAME: Record<string, string> = { trainer: 'Trainer', 'co-trainer': 'Trainer', betreuer: 'Teammanager', vorstand: 'Vorstand', spieler: 'Spieler' };
+const ROLLEN_KURZ: Record<string, string> = { trainer: 'TR', 'co-trainer': 'TR', betreuer: 'TM', vorstand: 'VS' };
+const rolleWahl = (id: number, r: string, name: string) => `<select class="f" data-tzrolle="${id}" aria-label="Rolle von ${esc(name)}">${[['trainer', 'Trainer'], ['betreuer', 'Teammanager'], ['vorstand', 'Vorstand']].map(([k, l]) => `<option value="${k}"${(istTrainerRolle(r) ? 'trainer' : r) === k ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+const ROLLEN_TEXT: Record<string, string> = { trainer: 'Trainer und sieht dann alles', betreuer: 'Teammanager und sieht dann keine Noten, Gespräche und Spielvorbereitung', vorstand: 'Vorstand und sieht dann nur Analytics, Dossiers und freigegebene Monatsberichte (nur lesen)' };
 
 async function teamLaden() {
   const r = await fetch('/api/team/verwaltung', { credentials: 'same-origin' });
@@ -384,18 +473,18 @@ function teamKarte() {
   karte.className = 'card teamzugaenge';
   karte.id = 'team-zugaenge';
   karte.open = true;
-  const t = team, trainer = t.nutzer.filter((n) => istTrainerRolle(n.role)), betreuer = t.nutzer.filter((n) => !istTrainerRolle(n.role));
+  const t = team, trainer = t.nutzer.filter((n) => istTrainerRolle(n.role)), betreuer = t.nutzer.filter((n) => n.role === 'betreuer'), vorstand = t.nutzer.filter((n) => n.role === 'vorstand');
   const zeile = (n: Konto) => {
     const ich = n.id === t.ich, tr = istTrainerRolle(n.role);
-    return `<div class="zg tz-konto"><span class="posb">${tr ? 'TR' : 'BT'}</span><span><b>${esc(n.name)}</b>${ich ? ' <span class="pill">du</span>' : ''}<span class="note"> · ${esc(n.email)} · ${n.angemeldet ? 'angemeldet' : 'nicht angemeldet'}${n.push ? ' · 🔔' : ''}</span></span>
-      <span class="row" style="gap:6px;flex-wrap:nowrap">${tr && t.kiBereit ? `<label class="note tz-ki" title="Zugang zum KI-Bereich „11Plan KI“"><input type="checkbox" data-tzki="${n.id}" ${n.ki ? 'checked' : ''}> 11Plan KI</label>` : ''}${ich ? '<span class="note">eigenes Konto</span>' : `<select class="f" data-tzrolle="${n.id}" aria-label="Rolle von ${esc(n.name)}"><option value="trainer"${tr ? ' selected' : ''}>Trainer</option><option value="betreuer"${tr ? '' : ' selected'}>Betreuer</option></select><button class="ib" data-tzweg="${n.id}" data-tzname="${esc(n.name)}" title="Zugang entfernen" aria-label="Zugang von ${esc(n.name)} entfernen">✕</button>`}</span></div>`;
+    return `<div class="zg tz-konto"><span class="posb">${ROLLEN_KURZ[n.role] ?? 'TM'}</span><span><b>${esc(n.name)}</b>${ich ? ' <span class="pill">du</span>' : ''}<span class="note"> · ${esc(n.email)} · ${n.angemeldet ? 'angemeldet' : 'nicht angemeldet'}${n.push ? ' · 🔔' : ''}</span></span>
+      <span class="row" style="gap:6px;flex-wrap:nowrap">${tr && t.kiBereit ? `<label class="note tz-ki" title="Zugang zum KI-Bereich „11Plan KI“"><input type="checkbox" data-tzki="${n.id}" ${n.ki ? 'checked' : ''}> 11Plan KI</label>` : ''}${ich ? '<span class="note">eigenes Konto</span>' : `${rolleWahl(n.id, n.role, n.name)}<button class="ib" data-tzweg="${n.id}" data-tzname="${esc(n.name)}" title="Zugang entfernen" aria-label="Zugang von ${esc(n.name)} entfernen">✕</button>`}</span></div>`;
   };
-  karte.innerHTML = `<summary><b>Team &amp; Zugänge</b> <span class="note">· ${trainer.length} Trainer · ${betreuer.length} Betreuer${t.einladungen.length ? ` · ${t.einladungen.length} offene Einladung${t.einladungen.length > 1 ? 'en' : ''}` : ''}</span></summary>
-    <p class="sub"><b>Trainer</b> sehen und bearbeiten alles. <b>Betreuer</b> sehen Kalender, Training (nur ansehen), Kader und Spielersicht – keine Noten, Gespräche, Bewertungen oder Spieltagsvorbereitung. Eine geänderte Rolle gilt beim nächsten Öffnen der Seite. Spieler bekommen ihren persönlichen Link im Kader bei „Spieler-Zugänge“.${t.kiBereit ? ' Mit dem Haken <b>11Plan KI</b> schaltest du einzelnen Trainern den KI-Bereich frei: Auswertungen aus euren Daten (auch Gespräche und Verletzungen), Änderungen in großen Mengen und Nachrichten an Spieler – geändert oder verschickt wird immer erst nach Bestätigung.' : ''}</p>
-    <div class="zg-liste">${[...trainer, ...betreuer].map(zeile).join('')}</div>
-    <div class="row" style="gap:6px;margin-top:10px"><button class="btn small ghost" data-tzneu="trainer">+ Trainer einladen</button><button class="btn small ghost" data-tzneu="betreuer">+ Betreuer einladen</button></div>
+  karte.innerHTML = `<summary><b>Team &amp; Zugänge</b> <span class="note">· ${trainer.length} Trainer · ${betreuer.length} Teammanager${vorstand.length ? ` · ${vorstand.length} Vorstand` : ''}${t.einladungen.length ? ` · ${t.einladungen.length} offene Einladung${t.einladungen.length > 1 ? 'en' : ''}` : ''}</span></summary>
+    <p class="sub"><b>Trainer</b> sehen und bearbeiten alles. <b>Teammanager</b> organisieren: Kalender, Dienste, Fahrgemeinschaften, Anwesenheit, Kader, App-Nutzung, Nachrichten an Spieler und Dossiers, Training nur ansehen – keine Noten, Gespräche, Bewertungen oder Spielvorbereitung. <b>Vorstand</b> sieht nur, ändert nichts: Analytics (ohne Noten und Gespräche), Dossiers und die Monatsberichte, die ihr freigebt. Eine geänderte Rolle gilt beim nächsten Öffnen der Seite. Spieler bekommen ihren persönlichen Link im Kader bei „Spieler-Zugänge“.${t.kiBereit ? ' Mit dem Haken <b>11Plan KI</b> schaltest du einzelnen Trainern den KI-Bereich frei: Auswertungen aus euren Daten (auch Gespräche und Verletzungen), Änderungen in großen Mengen und Nachrichten an Spieler – geändert oder verschickt wird immer erst nach Bestätigung.' : ''}</p>
+    <div class="zg-liste">${[...trainer, ...betreuer, ...vorstand].map(zeile).join('')}</div>
+    <div class="row" style="gap:6px;margin-top:10px"><button class="btn small ghost" data-tzneu="trainer">+ Trainer einladen</button><button class="btn small ghost" data-tzneu="betreuer">+ Teammanager einladen</button><button class="btn small ghost" data-tzneu="vorstand">+ Vorstand einladen</button></div>
     ${neueEinladung ? `<div class="zg-link"><input type="text" readonly value="${esc(neueEinladung)}" aria-label="Einladungslink"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hier ist deine Einladung zu 11Plan (7 Tage und nur einmal gültig): ' + neueEinladung)}">Per WhatsApp</a></div><p class="note">Link kopiert. Er gilt 7 Tage und nur einmal.</p>` : ''}
-    ${t.einladungen.length ? `<p class="note" style="margin-top:10px"><b>Offene Einladungen</b></p>${t.einladungen.map((e) => `<div class="zg"><span class="posb">${istTrainerRolle(e.role) ? 'TR' : 'BT'}</span><span>${istTrainerRolle(e.role) ? 'Trainer' : 'Betreuer'}<span class="note"> · gültig bis ${new Date(e.bis).toLocaleDateString('de-DE')}${e.von ? ` · von ${esc(e.von)}` : ''}</span></span><button class="btn ghost small" data-tzinvweg="${e.id}">Zurückziehen</button></div>`).join('')}` : ''}`;
+    ${t.einladungen.length ? `<p class="note" style="margin-top:10px"><b>Offene Einladungen</b></p>${t.einladungen.map((e) => `<div class="zg"><span class="posb">${ROLLEN_KURZ[e.role] ?? 'TM'}</span><span>${ROLLEN_NAME[e.role] ?? e.role}<span class="note"> · gültig bis ${new Date(e.bis).toLocaleDateString('de-DE')}${e.von ? ` · von ${esc(e.von)}` : ''}</span></span><button class="btn ghost small" data-tzinvweg="${e.id}">Zurückziehen</button></div>`).join('')}` : ''}`;
   // In Einstellungen › Mannschaft, Rollen und Rechte: oben vor den übrigen Karten des Reiters
   const rechte = [...main.querySelectorAll('.card')].find((c) => c.querySelector('h3')?.textContent?.trim() === 'Rollen und Rechte');
   if (rechte) rechte.before(karte); else main.append(karte);
@@ -411,7 +500,7 @@ function teamKarte() {
     }
     const sel = (e.target as HTMLElement).closest<HTMLSelectElement>('[data-tzrolle]'); if (!sel) return;
     const n = t.nutzer.find((x) => x.id === Number(sel.dataset.tzrolle));
-    if (!(await frage(`${n?.name ?? 'Diese Person'} wird ${sel.value === 'trainer' ? 'Trainer und sieht dann alles' : 'Betreuer und sieht dann keine Noten, Gespräche und Spieltagsvorbereitung'}. Fortfahren?`, { ja: 'Rolle ändern' }))) { sel.value = istTrainerRolle(n?.role ?? '') ? 'trainer' : 'betreuer'; return; }
+    if (!(await frage(`${n?.name ?? 'Diese Person'} wird ${ROLLEN_TEXT[sel.value] ?? sel.value}. Fortfahren?`, { ja: 'Rolle ändern' }))) { sel.value = istTrainerRolle(n?.role ?? '') ? 'trainer' : n?.role ?? 'betreuer'; return; }
     if (await teamAnfrage(`/api/team/${sel.dataset.tzrolle}`, 'PATCH', { rolle: sel.value })) hinweis('Rolle geändert.');
     await neu();
   });
@@ -447,7 +536,7 @@ export async function trainerZugaenge() {
     .nz-profil { display: grid; gap: 10px; margin-bottom: 14px; } .nz-profil-zeile { display: flex; gap: 10px 16px; align-items: center; flex-wrap: wrap; }
   `;
   document.head.appendChild(css);
-  await Promise.all([zugaengeLaden(), teamLaden(), dossierLeserLaden()]);
+  await Promise.all([zugaengeLaden(), teamLaden(), dossierLeserLaden(), monatsberichteLaden()]);
   neuZeichnen(); // Aufgabe „Link noch nicht geöffnet“ im Dashboard
   // Nutzung alle 5 Minuten neu holen, solange die Seite offen ist
   setInterval(() => { if (!document.hidden) void Promise.all([zugaengeLaden(), dossierLeserLaden()]).then(() => { neuZeichnen(); document.querySelectorAll<HTMLElement>('[data-nutzung11]').forEach((el) => { el.dataset.html = ''; }); zugaengeKarte(); }); }, 5 * 60_000);
@@ -466,6 +555,8 @@ let pdfs: Record<string, { am: string; kb: number }> | null = null;
 async function pdfsLaden() {
   const r = await fetch('/api/dossier-pdf', { credentials: 'same-origin' }).catch(() => null);
   pdfs = r && r.ok ? (await r.json() as { pdfs: typeof pdfs }).pdfs : {};
+  (window as unknown as { DOSSIER_PDFS?: unknown }).DOSSIER_PDFS = pdfs;
+  if (location.hash === '#dossiers') neuZeichnen();
 }
 
 function pdfFeld(el: HTMLElement) {

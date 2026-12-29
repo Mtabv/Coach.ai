@@ -15,7 +15,7 @@ import { aenderungenStarten } from './aenderungen';
 import { loeschenStarten } from './loeschen';
 import { autorenMerken, autorenStarten, autorenStempeln } from './autoren';
 import { KLEIDUNG_BILDER } from '../dossier/kleidungBilder';
-import { betreuerAnpassen, dossierPdfStarten, kalenderAboStarten, rolle, spielerStarten, trainerZugaenge } from './rolle';
+import { betreuerAnpassen, dossierPdfStarten, kalenderAboStarten, pushEinschalten, rolle, ROLLEN_NAME, spielerStarten, trainerZugaenge, vorstandAnpassen } from './rolle';
 
 type Obj = Record<string, unknown>;
 type Daten = Record<string, unknown>;
@@ -187,7 +187,7 @@ function kontoKasten(name: string) {
   document.head.appendChild(css);
   const box = document.createElement('div');
   box.className = 'konto11';
-  box.innerHTML = `<div>Angemeldet als <b></b>${rolle.rolle === 'betreuer' ? ' (Betreuer)' : ''}</div><div class="row"><button class="btn small ghost" data-kalabo="1">Kalender abonnieren</button><button class="btn small ghost" data-k="ab">Abmelden</button></div><div data-k="link" hidden></div><div class="note" data-k="status">Wird geladen …</div><div class="note" data-k="stand"></div><button class="btn small ghost" data-aktualisieren="1">Daten aktualisieren</button>`;
+  box.innerHTML = `<div>Angemeldet als <b></b>${rolle.rolle === 'betreuer' || rolle.rolle === 'vorstand' ? ` (${ROLLEN_NAME[rolle.rolle]})` : ''}</div><div class="row"><button class="btn small ghost" data-kalabo="1">Kalender abonnieren</button><button class="btn small ghost" data-k="push" title="Benachrichtigungen auf diesem Gerät">🔔 Benachrichtigungen</button><button class="btn small ghost" data-k="ab">Abmelden</button></div><div data-k="link" hidden></div><div class="note" data-k="status">Wird geladen …</div><div class="note" data-k="stand"></div><button class="btn small ghost" data-aktualisieren="1">Daten aktualisieren</button>`;
   box.querySelector('b')!.textContent = name;
   anzeige = box.querySelector('[data-k=status]');
   datenstandZeigen(box.querySelector<HTMLElement>('[data-k=stand]'));
@@ -197,6 +197,7 @@ function kontoKasten(name: string) {
   platzieren(); handy.addEventListener('change', platzieren);
   box.addEventListener('click', async (e) => {
     const k = (e.target as HTMLElement).getAttribute('data-k');
+    if (k === 'push') { const f = await pushEinschalten().catch(() => 'Das hat nicht geklappt.'); hinweis(f || 'Benachrichtigungen sind auf diesem Gerät eingeschaltet.'); return; }
     if (k === 'ab') {
       await speichernJetzt();
       await fetch('/api/abmelden', { method: 'POST', headers: HEADERS, credentials: 'same-origin' });
@@ -378,7 +379,8 @@ async function start() {
   kalenderAboStarten();
   if (rolle.rolle === 'spieler') { await spielerStarten((d) => anwenden(d)).finally(zeigen); return; }
   kontoKasten(st.nutzer.name);
-  if (rolle.rolle === 'betreuer') betreuerAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); aenderungenStarten(); }
+  const nurLesen = rolle.rolle === 'vorstand';
+  if (rolle.rolle === 'betreuer') betreuerAnpassen(); else if (nurLesen) vorstandAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); aenderungenStarten(); }
   maskenDiktatStarten();
   kiUebungStarten();
   loeschenStarten();
@@ -403,6 +405,12 @@ async function start() {
   // Ab hier gilt jede Änderung als eigene: Stand merken, Stempel anzeigen.
   autorenMerken();
   void autorenStarten(st.nutzer.name);
+  if (nurLesen) {
+    // Vorstand: nur lesen – nie speichern, nur neue Stände holen
+    status('Nur lesen');
+    setInterval(() => void holen(), 60000);
+    return;
+  }
   setInterval(() => { if (!wartend) void speichernJetzt(); }, 1500);
   setInterval(() => void holen(), 15000);
   // Nach Änderungen auf dem Server (Rückgängig, 11Plan KI): sofort abgleichen

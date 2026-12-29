@@ -160,6 +160,30 @@ const MIGRATIONS: string[] = [
      anzahl INTEGER NOT NULL DEFAULT 1,
      PRIMARY KEY (user_id, gid)
    );`,
+  // Rolle Vorstand (nur lesen) und Monatsberichte, die das Trainerteam für den Vorstand freigibt.
+  `CREATE TABLE users_neu (
+     id INTEGER PRIMARY KEY,
+     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+     name TEXT NOT NULL,
+     role TEXT NOT NULL CHECK (role IN ('trainer','co-trainer','betreuer','spieler','vorstand')),
+     pw_hash TEXT NOT NULL,
+     created_at TEXT NOT NULL DEFAULT (datetime('now')),
+     pid TEXT,
+     ki_frei INTEGER NOT NULL DEFAULT 0,
+     zuletzt_aktiv INTEGER,
+     app_installiert INTEGER NOT NULL DEFAULT 0
+   );
+   INSERT INTO users_neu (id, email, name, role, pw_hash, created_at, pid, ki_frei, zuletzt_aktiv, app_installiert)
+     SELECT id, email, name, role, pw_hash, created_at, pid, ki_frei, zuletzt_aktiv, app_installiert FROM users;
+   DROP TABLE users;
+   ALTER TABLE users_neu RENAME TO users;
+   CREATE UNIQUE INDEX users_pid ON users(pid) WHERE pid IS NOT NULL;
+   CREATE TABLE monatsberichte (
+     monat TEXT PRIMARY KEY,
+     json TEXT NOT NULL,
+     freigegeben_von INTEGER REFERENCES users(id) ON DELETE SET NULL,
+     freigegeben_at INTEGER NOT NULL
+   );`,
 ];
 
 export function openDb(file: string): Db {

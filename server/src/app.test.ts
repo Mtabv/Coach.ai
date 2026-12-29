@@ -265,6 +265,31 @@ describe('Server', () => {
     expect((await call(`/api/team/${ich}`, { method: 'DELETE', jar: trainer })).status).toBe(400);
   });
 
+  it('Vorstand: nur lesen, ohne Noten und Gespräche, bekommt freigegebene Monatsberichte', async () => {
+    const inv = await call('/api/einladungen', { method: 'POST', jar: trainer, body: { rolle: 'vorstand' } });
+    expect(inv.json.rolle).toBe('vorstand');
+    const vj: Jar = { cookie: '' };
+    const t = String(inv.json.link).split('#einladung/')[1];
+    expect((await call(`/api/einladungen/${t}/annehmen`, { method: 'POST', jar: vj, body: { name: 'Vera Vorstand', email: 'v@example.de', passwort: 'vorstand-pass-1' } })).status).toBe(201);
+    const d = await call('/api/dokumente/teamzentrale', { jar: vj });
+    expect(d.status).toBe(200);
+    expect(d.json.inhalt.daten.talks).toBeUndefined();
+    expect(d.json.inhalt.daten.state.grades).toBeUndefined();
+    expect(d.json.inhalt.daten.state.texts).toBeUndefined();
+    expect((await call('/api/dokumente/teamzentrale', { method: 'PUT', jar: vj, body: { basisVersion: d.json.version, inhalt: { basis: {}, daten: {} } } })).status).toBe(403);
+    expect((await call('/api/dokumente/dossier', { jar: vj })).status).toBe(403);
+    // Monatsbericht: nur Trainer geben frei, Vorstand liest
+    expect((await call('/api/monatsberichte', { jar: vj })).json.berichte).toEqual([]);
+    expect((await call('/api/monatsberichte/2026-11', { method: 'PUT', jar: vj, body: { bericht: { a: 1 } } })).status).toBe(403);
+    const f = await call('/api/monatsberichte/2026-11', { method: 'PUT', jar: trainer, body: { bericht: { spieler: [{ name: 'A', trainings: 7 }] } } });
+    expect(f.json).toMatchObject({ ok: true, vorstand: 1 });
+    const l = (await call('/api/monatsberichte', { jar: vj })).json.berichte;
+    expect(l).toHaveLength(1);
+    expect(l[0]).toMatchObject({ monat: '2026-11', bericht: { spieler: [{ name: 'A', trainings: 7 }] } });
+    expect((await call('/api/monatsberichte/2026-11', { method: 'DELETE', jar: trainer })).status).toBe(200);
+    expect((await call('/api/monatsberichte', { jar: vj })).json.berichte).toEqual([]);
+  });
+
   it('Dossier-PDF: nur Trainer laden hoch, Angemeldete sehen es an', async () => {
     const put = (body: Buffer | string, jar: Jar) => fetch(base + '/api/dossier-pdf/g1', { method: 'PUT', headers: { 'X-CoachAI': '1', 'Content-Type': 'application/pdf', Cookie: jar.cookie }, body });
     expect((await put('kein pdf', trainer)).status).toBe(400);

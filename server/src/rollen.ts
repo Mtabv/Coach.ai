@@ -60,6 +60,21 @@ export function betreuerUebernehmen(voll: Daten, vomBetreuer: Daten): Daten {
   return out;
 }
 
+// ---------------------------------------------------------------- Vorstand
+
+/**
+ * Vorstand: nur lesen. Spiele, Termine und Anwesenheit (für Analytics und Dossiers), keine Noten, Gespräche,
+ * Trainingsinhalte im Detail oder Notizen. Bei Abwesenheiten nur der Grund ohne Notiz.
+ */
+export function vorstandSicht(daten: Daten): Daten {
+  const out: Daten = nur(daten, ['settings', 'events', 'GAMES', 'kaderNamen', 'blocks']);
+  out.absences = arr(daten.absences).map((a) => ({ ...nur(a, ['pid', 'from', 'to', 'kind', 'src']), why: String(a.why ?? '').split(':')[0] }));
+  const st = isObj(daten.state) ? daten.state : {};
+  out.state = nur(st, ['inaktiv', 'released', 'squad']);
+  if (isObj(st.att)) out.state.att = Object.fromEntries(Object.entries(st.att).map(([eid, m]) => [eid, isObj(m) ? Object.fromEntries(Object.entries(m).map(([pid, x]) => [pid, isObj(x) ? { s: x.s, why: String(x.why ?? '').split(':')[0] } : x])) : m]));
+  return out;
+}
+
 // ---------------------------------------------------------------- Spieler
 
 export function spielerSicht(daten: Daten, pid: string): Daten {
