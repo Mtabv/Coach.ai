@@ -93,8 +93,14 @@ export function spielerSicht(daten: Daten, pid: string): Daten {
   out.state.probespieler = arr(st.probespieler).filter((x) => drauf.has(String(x.id))).map((x) => nur(x, ['id', 'name', 'pos', 'probe']));
   // Trainer-Anwesenheit: nur die eigenen Einträge
   if (isObj(st.att)) out.state.att = Object.fromEntries(Object.entries(st.att).map(([eid, m]) => [eid, isObj(m) && pid in m ? { [pid]: m[pid] } : {}]));
+  // Motivations-Banner: nur wenn eingeschaltet; ob andere schon „dabei“ sind, sieht nur das Trainerteam
+  const mo = motivationAktiv(st);
+  if (mo) out.state.motivation = { ...nur(mo, ['id', 'titel', 'text', 'knopf', 'danke', 'bild']), dabei: !!motivationDabei(st, String(mo.id))[pid] };
   return out;
 }
+
+const motivationAktiv = (st: Obj): Obj | null => (isObj(st.motivation) && st.motivation.aktiv === true && typeof st.motivation.id === 'string' ? st.motivation : null);
+const motivationDabei = (st: Obj, id: string): Obj => { const d = isObj(st.motivationDabei) ? st.motivationDabei : {}; return isObj(d[id]) ? d[id] as Obj : {}; };
 
 // ---------------------------------------------------------------- Hilfen für Dienste und Abwesenheiten
 
@@ -231,6 +237,14 @@ export function spielerAktion(voll: Daten, pid: string, a: Obj, now = new Date()
       break;
     }
     case 'fahrtVerlassen': { const f = fahrten(a.gid); f.suche = f.suche.filter((y) => y !== pid); for (const y of f.fahrer) y.mit = arr<string>(y.mit).filter((z) => z !== pid); break; }
+    case 'motivationDabei': {
+      const mo = motivationAktiv(st);
+      if (!mo || mo.id !== a.id) throw new AktionsFehler('Dieses Banner ist nicht mehr aktiv.');
+      const alle = isObj(st.motivationDabei) ? st.motivationDabei : (st.motivationDabei = {});
+      const l = isObj(alle[String(mo.id)]) ? alle[String(mo.id)] as Obj : (alle[String(mo.id)] = {}) as Obj;
+      if (!l[pid]) l[pid] = now.toISOString();
+      break;
+    }
     case 'mitteilungOk': { st.notices = arr(st.notices).filter((n) => !(n.id === a.id && n.to === pid)); break; }
     default: throw new AktionsFehler('Unbekannte Aktion.');
   }

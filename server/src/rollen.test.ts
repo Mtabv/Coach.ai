@@ -140,3 +140,22 @@ describe('Zeitplan', () => {
     expect(dienstUmlegen(d, '2026-11-20')).toBeNull();
   });
 });
+
+describe('Motivations-Banner', () => {
+  const mit = (aktiv: boolean): Daten => { const d = stand(); d.state!.motivation = { id: 'm1', aktiv, titel: 'Klassenerhalt. Jetzt.', text: 'Gemeinsam', knopf: 'Ich bin dabei', danke: 'Stark!' }; return d; };
+  it('Spieler sieht das Banner nur eingeschaltet und nur den eigenen Haken', () => {
+    expect(spielerSicht(mit(false), 'p-a').state!.motivation).toBeUndefined();
+    let d = spielerAktion(mit(true), 'p-b', { typ: 'motivationDabei', id: 'm1' });
+    const a = spielerSicht(d, 'p-a').state!, b = spielerSicht(d, 'p-b').state!;
+    expect(a.motivation).toMatchObject({ id: 'm1', titel: 'Klassenerhalt. Jetzt.', dabei: false });
+    expect(b.motivation).toMatchObject({ dabei: true });
+    expect(a.motivationDabei).toBeUndefined();
+    expect(JSON.stringify(a)).not.toContain('p-b":"20');
+    d = spielerAktion(d, 'p-b', { typ: 'motivationDabei', id: 'm1' });
+    expect(Object.keys((d.state!.motivationDabei as Record<string, object>).m1)).toEqual(['p-b']);
+  });
+  it('altes oder ausgeschaltetes Banner lässt sich nicht bestätigen', () => {
+    expect(() => spielerAktion(mit(true), 'p-a', { typ: 'motivationDabei', id: 'alt' })).toThrow();
+    expect(() => spielerAktion(mit(false), 'p-a', { typ: 'motivationDabei', id: 'm1' })).toThrow();
+  });
+});

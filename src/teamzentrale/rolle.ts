@@ -9,6 +9,7 @@
 import { fragenPruefen } from './fragen';
 import { frage } from './dialog';
 import { mitteilen } from './loeschen';
+import { motivationKarte, motivationSpieler } from './motivation';
 
 type Obj = Record<string, unknown>;
 export interface Rolle { rolle: 'trainer' | 'betreuer' | 'spieler' | 'vorstand'; pid: string | null; name: string; vorschau?: boolean }
@@ -60,6 +61,7 @@ export async function spielerStarten(anwenden: (d: Obj) => void) {
     (0, eval)(`ME = ${JSON.stringify(b.pid)}`);
     const st = state(); st.pvMe = b.pid;
     if (location.hash !== '#spielersicht') location.hash = 'spielersicht'; else neuZeichnen();
+    motivationSpieler(b.pid, b.daten, anwenden);
   };
   window.addEventListener('hashchange', () => { if (location.hash !== '#spielersicht') location.hash = 'spielersicht'; });
   await laden();
@@ -594,7 +596,7 @@ export async function trainerZugaenge() {
   neuZeichnen(); // Aufgabe „Link noch nicht geöffnet“ im Dashboard
   // Nutzung alle 5 Minuten neu holen, solange die Seite offen ist
   setInterval(() => { if (!document.hidden) void Promise.all([zugaengeLaden(), dossierLeserLaden()]).then(() => { neuZeichnen(); document.querySelectorAll<HTMLElement>('[data-nutzung11]').forEach((el) => { el.dataset.html = ''; }); zugaengeKarte(); }); }, 5 * 60_000);
-  const karten = () => { zugaengeKarte(); teamKarte(); };
+  const karten = () => { zugaengeKarte(); teamKarte(); motivationKarte(aktiveSpieler); };
   let geplant = false;
   new MutationObserver(() => { if (geplant) return; geplant = true; requestAnimationFrame(() => { geplant = false; karten(); }); }).observe(document.body, { childList: true, subtree: true });
   window.addEventListener('hashchange', () => setTimeout(karten, 30));
