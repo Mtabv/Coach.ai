@@ -14,8 +14,8 @@ rep("tabs:[['spieltag','Spieltag'],['spiel-nachbereitung','Nachbereitung']]",
 rep("['analytics','Spielervergleich','anaTab','vergleich']] }",
     "['analytics','Spielervergleich','anaTab','vergleich'],['monatsbericht','Monatsbericht']] }")
 # App-Nutzung: Teammanager darf ansehen, Vorstand nicht
-rep("!(w === 'nutzung' && window.BETREUER_SEITEN)", "!(w === 'nutzung' && window.VORSTAND)")
-rep("(state.kTab === 'nutzung' && window.BETREUER_SEITEN)", "(state.kTab === 'nutzung' && window.VORSTAND)")
+rep("!(w === 'nutzung' && window.BETREUER_SEITEN)", "!(w === 'nutzung' && (window.VORSTAND || window.TEAMMANAGER))")
+rep("(state.kTab === 'nutzung' && window.BETREUER_SEITEN)", "(state.kTab === 'nutzung' && (window.VORSTAND || window.TEAMMANAGER))")
 
 # Analytics für den Vorstand: keine Gespräche, keine Noten, keine Coaching-Fragen
 rep("${ALS_SPIELER ? '' : `<div class=\"card\"><div class=\"row between\"><h3>Gespräche</h3>",

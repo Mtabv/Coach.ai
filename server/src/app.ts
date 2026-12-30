@@ -313,7 +313,7 @@ export function createHandler(db: Db, cfg: Config) {
     }
     // ---------- Spieler-Zugänge (persönliche Links) ----------
     if (path === '/api/spieler/links' && m === 'GET') {
-      requireStab(req); // Trainerteam und Teammanager (nur ansehen; Links erzeugen nur Trainer)
+      requireTrainer(req); // App-Nutzung sieht nur das Trainerteam
       return send(res, 200, { zugaenge: nutzungListe(db) });
     }
     if (path === '/api/spieler/links' && m === 'POST') {

@@ -245,6 +245,7 @@ describe('Server', () => {
     const bj: Jar = { cookie: '' };
     await call('/api/anmelden', { method: 'POST', jar: bj, body: { email: 'b@example.de', passwort: 'betreuer-pass-1' } });
     expect((await call('/api/team/verwaltung', { jar: bj })).status).toBe(403);
+    expect((await call('/api/spieler/links', { jar: bj })).status).toBe(403); // App-Nutzung nur für das Trainerteam
     expect((await call(`/api/team/${ich}`, { method: 'PATCH', jar: trainer, body: { rolle: 'betreuer' } })).status).toBe(400);
     // Betreuer wird Trainer und sieht dann alles
     expect((await call(`/api/team/${bea.id}`, { method: 'PATCH', jar: trainer, body: { rolle: 'trainer' } })).status).toBe(200);
