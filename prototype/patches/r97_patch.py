@@ -452,4 +452,20 @@ rep(".dlg p { white-space: pre-line; }", r""".dlg p { white-space: pre-line; }
 .evd-chip:has(input:checked) { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent); } .evd-chip input { margin: 0; }
 .evd-chip.aus { opacity: .45; cursor: default; text-decoration: line-through; }""")
 
+
+# ---- Termin anlegen: Ende = Beginn + 2 Stunden (Training: Trainingsdauer), solange das Ende nicht selbst geändert wurde ----
+rep("function vSpielersicht() {", r"""document.addEventListener('input', ev => {
+  const t = ev.target, k = t && t.dataset && t.dataset.evf, f = state.evForm; if (!k || !f) return;
+  if (k === 'end') { f.endEigen = true; return; }
+  if ((k !== 'time' && k !== 'kind') || f.edit || f.endEigen) return;
+  // Dieser Zuhörer läuft vor dem, der state.evForm füllt: Werte deshalb direkt aus dem Feld nehmen
+  const zeit = k === 'time' ? t.value : f.time, art = k === 'kind' ? t.value : f.kind;
+  if (!/^\d{1,2}:\d{2}$/.test(zeit || '')) return;
+  const r = settings.rhythm && settings.rhythm[0];
+  f.end = endTime(zeit, art === 'Training' ? (r ? r.dur : 90) : 120);
+  const el = document.getElementById('evf-end'); if (el) el.value = f.end;
+});
+function vSpielersicht() {""")
+rep("""else if (d.addev) { state.evForm = {date: d.addev, kind: 'Training',""", """else if (d.addev) { state.evForm = {endEigen: false, date: d.addev, kind: 'Training',""")
+
 open(p, 'w').write(s)
