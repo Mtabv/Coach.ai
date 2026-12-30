@@ -32,7 +32,7 @@ const NAMEN = [
 /** Teile von `state`, die nur die Ansicht betreffen und nicht gespeichert werden. */
 const NUR_ANSICHT = new Set([
   'calView', 'weekStart', 'showAbs', 'picked', 'activeSpot', 'trainTab', 'unitFilter', 'exFilter', 'exKind', 'exQ',
-  'pickFor', 'moreUp', 'morePast', 'exId', 'trainEv', 'game', 'post', 'absForm', 'declining', 'editing', 'flash',
+  'pickFor', 'mfGame', 'moreUp', 'morePast', 'exId', 'trainEv', 'game', 'post', 'absForm', 'declining', 'editing', 'flash',
   'anaTab', 'anaPlayer', 'focusSug', 'setTab', 'pvTab', 'kSort', 'evFocus', 'evForm', 'nu', 'nuPhase', 'cmpA', 'cmpB',
   'komTab', 'dragged', 'pvNow', 'msg', 'showEv', 'pvAna', 'spieler', 'absOpen', 'dashWeek', 'flashNext', 'dossierEnde', 'exEdit', 'prNeu', 'prEdit', 'pvMe', 'pvWoche', 'dutyForm', 'rideForm', 'inaktivForm', 'kaderInaktivAuf', 'kZusage', 'infoForm', 'kTab', 'tafelAktiv', 'tafelSpot', 'tafelHalbAuf', 'tafelDragged', 'tafelWerkzeug', 'tafelQuer', 'tafelTempo', 'tafelFarbe', 'probeForm', 'stdAuf', 'pvTafel', 'phTab', 'bibOrdner', 'bibSuche', 'bibTags', 'spTSuche', 'unitId', 'talkVon', 'aufgNeuAuf', 'impulseAuf', 'pvKalSicht', 'pvMonat', 'pvKalTag', 'readboxAuf', 'mbMonat', 'mbVon', 'mbBis', 'mbSicht',
 ]);

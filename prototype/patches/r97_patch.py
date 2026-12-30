@@ -246,4 +246,135 @@ rep('title="${b.l}" ${B && B.k===b.k?\'aria-current="page"\':\'\'}><span class="
     'title="${bLabel(b)}" ${B && B.k===b.k?\'aria-current="page"\':\'\'}><span class="nb-i">${b.i}${zahl11(A.filter(x => x.b === b.k), \'offene Aufgaben\')}</span><span class="nbl">${bLabel(b)}</span>')
 rep("function nav(cur) {", "/** Anzeigename eines Bereichs (Vorstand: „Dashboard“ enthält nur den Kalender und heißt deshalb so). */\nconst bLabel = b => window.VORSTAND && b.k === 'woche' ? 'Kalender' : b.l;\nfunction nav(cur) {")
 rep(".dlg p { white-space: pre-line; }", ".dlg p { white-space: pre-line; }\n.mb-zeitraum .fl { display: grid; gap: 4px; font-size: 13px; color: var(--muted); } .mb-zeitraum input[type=date] { width: auto; }\n.mb-monate li { align-items: center; gap: 10px; }\n.mb-zeitraum .compbox { margin: 0; }\n@media (min-width: 901px) { .mb-zeitraum { position: sticky; top: var(--kzh, 0px); z-index: 25; box-shadow: 0 6px 14px -10px rgba(0,0,0,.6); } }\n.mb-status { margin: 0 0 14px; } .mb-status:empty { display: none; } .mb-kurz { margin-top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .mb-woche h3 { margin: 0; } .mb-wspiel { margin: 6px 0 10px; }")
+
+# ---- Mitfahrten (Trainer und Teammanager): je Auswärtsspiel Fahrer, Plätze, Suchende zuteilen, erinnern ----
+# Daten wie in der Spieler-App: state.rides[gid] = { fahrer: [{ pid, plaetze, ab, mit: [] }], suche: [pid], selbst: [pid], erinnert }
+# Aufruf über den Knopf „Mitfahrten“ in der Spielkarte (Spiele › Spieltag); state.mfGame wählt das Spiel.
+rep("auch:['spiel-vorbereitung','spiel-dossier','spiel-aufstellung']", "auch:['spiel-vorbereitung','spiel-dossier','spiel-aufstellung','mitfahrten']")
+rep("const R = {dossiers:vDossiers,", "const R = {mitfahrten:vMitfahrten,dossiers:vDossiers,")
+rep("""<a class="btn ghost small" href="#spiel-aufstellung" data-setgame="${g.id}">Aufstellung</a>${availPill(g.date,'gm')}`}""",
+    """<a class="btn ghost small" href="#spiel-aufstellung" data-setgame="${g.id}">Aufstellung</a>${g.home ? '' : mfKnopf(g)}${availPill(g.date,'gm')}`}""")
+rep("    // Training: ab einem Tag vorher, solange keine Einheit geplant ist",
+r"""    // Spiele: Mitfahrten – in der Woche vor einem Auswärtsspiel, solange jemand eine Mitfahrt sucht
+    mfSpiele().filter(g => addDays(g.date, -7) <= TODAY).forEach(g => { const n = mfStand(g).suche.length;
+      if (n) add('spiele', 'mitfahrten', `${n} ${n === 1 ? 'Spieler sucht' : 'Spieler suchen'} noch eine Mitfahrt`, `bei ${esc(g.opp)}, ${WD[dt(g.date).getDay()]} ${fmt(g.date)} · einem Fahrer zuteilen`, `href="#mitfahrten" data-mfgame="${g.id}"`); });
+    // Training: ab einem Tag vorher, solange keine Einheit geplant ist""")
+rep("function vSpielersicht() {", r"""// ---- Mitfahrten für Trainer und Teammanager ----
+const mfSpiele = () => games().filter(g => !g.home && !gespielt(g) && g.date >= TODAY);
+const mfName = pid => (P(pid) || {}).name || 'Unbekannt';
+const mfWann = g => `${WD[dt(g.date).getDay()]} ${fmt(g.date)}`;
+/** Wer für das Spiel eine Fahrt braucht: der Spieltagskader, solange keiner steht alle, die nicht abgesagt haben. */
+function mfBenoetigt(g) {
+  const sq = state.squad && state.squad[g.id] instanceof Set && state.squad[g.id].size ? state.squad[g.id] : null;
+  return sq ? players.filter(p => sq.has(p.id)) : attendance(g).yes;
+}
+function mfStand(g) {
+  const F = fahrten(g.id); F.selbst = Array.isArray(F.selbst) ? F.selbst : [];
+  const mit = new Set(F.fahrer.flatMap(f => f.mit)), fahrer = new Set(F.fahrer.map(f => f.pid));
+  const suche = F.suche.filter(pid => !mit.has(pid) && !fahrer.has(pid));
+  const selbst = F.selbst.filter(pid => !mit.has(pid) && !fahrer.has(pid) && !suche.includes(pid));
+  const offen = mfBenoetigt(g).filter(p => !fahrer.has(p.id) && !mit.has(p.id) && !suche.includes(p.id) && !selbst.includes(p.id));
+  const frei = F.fahrer.reduce((a, f) => a + Math.max(0, f.plaetze - f.mit.length), 0);
+  return { F, suche, selbst, offen, frei };
+}
+function mfKnopf(g) {
+  const { F, suche, offen } = mfStand(g), n = suche.length;
+  return `<a class="btn ghost small" href="#mitfahrten" data-mfgame="${g.id}">🚗 Mitfahrten${n ? ` · ${n} ${n === 1 ? 'sucht' : 'suchen'}` : F.fahrer.length ? ` · ${F.fahrer.length} Fahrer` : ''}</a>`;
+}
+/** Nachricht in der Spieler-App (und per Push), wie „Nachricht an Spieler“. */
+function mfNachricht(pids, text) {
+  state.notices = Array.isArray(state.notices) ? state.notices : [];
+  pids.forEach(pid => state.notices.push({ id: 'n' + Date.now() + Math.random().toString(36).slice(2, 6), to: pid, text: esc(text), at: new Date().toISOString() }));
+}
+function vMitfahrten() {
+  const liste = mfSpiele();
+  const g = liste.find(x => x.id === state.mfGame) || liste[0];
+  const kopf = `${demo}<div class="crumb"><a href="#spieltag">Spieltag</a> › Mitfahrten</div>
+    <div class="head"><div><h1>Mitfahrten</h1><p>Fahrgemeinschaften zu den Auswärtsspielen. Die Spieler tragen sich in ihrer App ein. Hier seht ihr alles und könnt Fahrer und Mitfahrer eintragen. Wer zugeteilt wird, bekommt eine Nachricht in der App.</p></div></div>`;
+  if (!g) return kopf + '<div class="card"><p class="note" style="margin:0">Gerade steht kein Auswärtsspiel an.</p></div>';
+  const { F, suche, selbst, offen, frei } = mfStand(g);
+  const rg = REAL.games.find(x => x.id === g.id) || {};
+  const ziel = (rg.venue && rg.address && rg.venue.includes(rg.address) ? rg.venue : [rg.venue, rg.address].filter(Boolean).join(', ')) || g.place || '';
+  const tp = String(state.texts['treffpunkt-' + g.id] || '').trim();
+  const kandidaten = [...suche.map(pid => [pid, 'sucht']), ...offen.map(p => [p.id, 'noch offen'])];
+  const opt = l => l.map(([pid, w]) => `<option value="${pid}">${esc(mfName(pid))} (${w})</option>`).join('');
+  const wahl = liste.length > 1 ? `<div class="seg mf-spiele">${liste.slice(0, 6).map(x => `<button data-mfgame="${x.id}" class="${x.id === g.id ? 'on' : ''}">${mfWann(x)} · ${esc(x.opp)}</button>`).join('')}</div>` : '';
+  const fahrerHtml = F.fahrer.map(f => { const voll = f.mit.length >= f.plaetze;
+    return `<div class="mf-fahrer"><div class="row between"><b>🚗 ${esc(mfName(f.pid))}</b>
+        <label class="note row" style="gap:4px">Plätze <select class="f" data-mfplaetze="${g.id}|${f.pid}" style="width:auto">${[1,2,3,4,5,6,7,8].map(n => `<option ${n === f.plaetze ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <input class="f" data-mfab="${g.id}|${f.pid}" value="${esc(f.ab || '')}" placeholder="Abfahrt, z. B. 12:30 am Sportplatz" aria-label="Abfahrt bei ${esc(mfName(f.pid))}">
+      ${f.mit.map(pid => `<div class="row between mf-mit"><span>✓ ${esc(mfName(pid))}</span><button class="ib" data-mfmitweg="${g.id}|${f.pid}|${pid}" title="Austragen" aria-label="${esc(mfName(pid))} austragen">${ICON.x}</button></div>`).join('') || '<span class="note">Noch niemand dabei.</span>'}
+      ${voll ? '<span class="note">Auto voll.</span>' : kandidaten.length ? `<div class="row mf-zu"><select class="f" id="mfzu-${g.id}-${f.pid}" aria-label="Mitfahrer für ${esc(mfName(f.pid))}">${opt(kandidaten)}</select><button class="btn small" data-mfzu="${g.id}|${f.pid}">Mitnehmen</button></div>` : `<span class="note">${f.plaetze - f.mit.length} ${f.plaetze - f.mit.length === 1 ? 'Platz' : 'Plätze'} frei.</span>`}
+      <button class="btn ghost small" data-mffahrerweg="${g.id}|${f.pid}" style="justify-self:start">Als Fahrer austragen</button></div>`; }).join('');
+  const zeile = (titel, l, attr) => l.length ? `<div class="mf-gruppe"><b>${titel} (${l.length})</b>${l.map(pid => `<div class="row between mf-mit"><span>${esc(mfName(pid))}</span><button class="ib" data-${attr}="${g.id}|${pid}" title="Austragen" aria-label="${esc(mfName(pid))} austragen">${ICON.x}</button></div>`).join('')}</div>` : '';
+  const alle = [...new Set([...offen.map(p => p.id), ...suche, ...selbst])];
+  return kopf + wahl + `<div class="card mf-karte">
+    <span class="note">${esc(g.comp || '')}</span><h3 style="margin:2px 0">${gameTitleH(g)}</h3><span class="note">${mfWann(g)} · Anstoß ${g.time}</span>
+    <div class="mf-route"><span>🕑 <b>Treffpunkt:</b> ${tp ? esc(tp) : '<span class="note">noch offen</span>'}</span>${ziel ? `<span>📍 <b>Ziel:</b> ${esc(ziel)} <a href="https://www.openstreetmap.org/search?query=${encodeURIComponent(ziel)}" target="_blank" rel="noopener">Karte ›</a></span>` : ''}</div>
+    <div class="mf-zahlen"><span class="pill">${F.fahrer.length} Fahrer</span><span class="pill ${frei ? 'ok' : ''}">${frei} ${frei === 1 ? 'Platz' : 'Plätze'} frei</span><span class="pill ${suche.length ? 'warn' : ''}">${suche.length} ${suche.length === 1 ? 'sucht' : 'suchen'}</span><span class="pill grey">${offen.length} noch nicht eingetragen</span></div>
+    ${suche.length > frei ? `<p class="note warn-text" style="margin:0">Es fehlen ${suche.length - frei} ${suche.length - frei === 1 ? 'Platz' : 'Plätze'}.</p>` : ''}
+    <div class="mf-raster">${fahrerHtml || '<p class="note" style="margin:0">Noch kein Fahrer eingetragen.</p>'}</div>
+    ${zeile('🙋 Sucht eine Mitfahrt', suche, 'mfsucheweg')}${zeile('Kommt selbst hin', selbst, 'mfselbstweg')}
+    ${offen.length ? `<div class="mf-gruppe"><b>Noch nicht eingetragen (${offen.length})</b><span class="note">${offen.map(p => esc(p.name)).join(', ')}</span>
+      <div class="row"><button class="btn ghost small" data-mferinnern="${g.id}">🔔 ${offen.length === 1 ? 'Ihn' : 'Alle ' + offen.length} erinnern</button>${F.erinnert ? `<span class="note">zuletzt erinnert am ${fmt(F.erinnert)}</span>` : ''}</div></div>` : ''}
+    ${alle.length ? `<div class="mf-gruppe mf-neu"><b>Spieler eintragen</b><div class="row"><select class="f" id="mfwer-${g.id}" aria-label="Spieler">${alle.map(pid => `<option value="${pid}">${esc(mfName(pid))}</option>`).join('')}</select>
+      <select class="f" id="mfpl-${g.id}" style="width:auto" aria-label="Freie Plätze">${[1,2,3,4,5,6].map(n => `<option value="${n}" ${n === 3 ? 'selected' : ''}>${n} ${n === 1 ? 'Platz' : 'Plätze'}</option>`).join('')}</select></div>
+      <div class="row"><button class="btn small" data-mfneu="${g.id}|fahrer">Fährt (bietet Plätze)</button><button class="btn ghost small" data-mfneu="${g.id}|suche">Sucht Mitfahrt</button><button class="btn ghost small" data-mfneu="${g.id}|selbst">Kommt selbst hin</button></div></div>` : ''}
+  </div>`;
+}
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest && ev.target.closest('[data-mfgame],[data-mfzu],[data-mfmitweg],[data-mffahrerweg],[data-mfsucheweg],[data-mfselbstweg],[data-mfneu],[data-mferinnern]'); if (!b) return;
+  const d = b.dataset;
+  if (d.mfgame) { state.mfGame = d.mfgame; if (b.tagName === 'BUTTON') render(); return; }
+  const [gid, x, y] = (d.mfzu || d.mfmitweg || d.mffahrerweg || d.mfsucheweg || d.mfselbstweg || d.mfneu || d.mferinnern).split('|');
+  const g = EV(gid); if (!g) return;
+  const F = fahrten(gid); F.selbst = Array.isArray(F.selbst) ? F.selbst : [];
+  const ohne = pid => { F.suche = F.suche.filter(q => q !== pid); F.selbst = F.selbst.filter(q => q !== pid); F.fahrer.forEach(f => { f.mit = f.mit.filter(q => q !== pid); }); };
+  const spiel = `Spiel bei ${g.opp}, ${mfWann(g)}`;
+  if (d.mfzu) {
+    const f = F.fahrer.find(q => q.pid === x), sel = document.getElementById(`mfzu-${gid}-${x}`), pid = sel && sel.value;
+    if (!f || !pid || f.mit.length >= f.plaetze) return;
+    ohne(pid); f.mit.push(pid);
+    mfNachricht([pid], `🚗 Mitfahrt zum ${spiel}: Du fährst bei ${mfName(f.pid)} mit.${f.ab ? ' Abfahrt: ' + f.ab : ''}`);
+    mfNachricht([f.pid], `🚗 ${mfName(pid)} fährt beim ${spiel} bei dir mit.`);
+    state.flash = `${mfName(pid)} fährt bei ${mfName(f.pid)} mit. Beide bekommen eine Nachricht in der App.`;
+  } else if (d.mfmitweg) { const f = F.fahrer.find(q => q.pid === x); if (f) f.mit = f.mit.filter(q => q !== y); if (!F.suche.includes(y)) F.suche.push(y); }
+  else if (d.mffahrerweg) {
+    const f = F.fahrer.find(q => q.pid === x); if (!f) return;
+    if (f.mit.length && !(await (window.frage ? window.frage(`${mfName(x)} als Fahrer austragen? ${f.mit.map(mfName).join(', ')} ${f.mit.length === 1 ? 'sucht' : 'suchen'} dann wieder eine Mitfahrt.`, { ja: 'Austragen' }) : Promise.resolve(confirm('Als Fahrer austragen?'))))) return;
+    f.mit.forEach(pid => { if (!F.suche.includes(pid)) F.suche.push(pid); });
+    if (f.mit.length) mfNachricht(f.mit, `🚗 Mitfahrt zum ${spiel}: ${mfName(x)} fährt doch nicht. Du suchst wieder eine Mitfahrt.`);
+    F.fahrer = F.fahrer.filter(q => q !== f);
+  }
+  else if (d.mfsucheweg) F.suche = F.suche.filter(q => q !== y);
+  else if (d.mfselbstweg) F.selbst = F.selbst.filter(q => q !== y);
+  else if (d.mfneu) {
+    const pid = (document.getElementById('mfwer-' + gid) || {}).value; if (!pid) return;
+    ohne(pid);
+    if (x === 'fahrer') { if (!F.fahrer.some(q => q.pid === pid)) F.fahrer.push({ pid, plaetze: +((document.getElementById('mfpl-' + gid) || {}).value) || 1, ab: '', mit: [] }); }
+    else if (x === 'suche') F.suche.push(pid);
+    else F.selbst.push(pid);
+  } else if (d.mferinnern) {
+    const o = mfStand(g).offen.map(p => p.id); if (!o.length) return;
+    if (!(await (window.frage ? window.frage(`${o.length} ${o.length === 1 ? 'Spieler' : 'Spieler'} in der App erinnern, sich für die Mitfahrt zum ${spiel} einzutragen?`, { ja: 'Erinnern' }) : Promise.resolve(confirm('Erinnern?'))))) return;
+    mfNachricht(o, `🚗 Mitfahrt zum ${spiel}: Bitte trag in der App unter „Mitfahrten“ ein, ob du fährst (mit freien Plätzen) oder eine Mitfahrt suchst.`);
+    F.erinnert = TODAY; state.flash = `${o.length} Spieler erinnert.`;
+  }
+  render();
+});
+document.addEventListener('change', ev => {
+  const t = ev.target, d = t && t.dataset; if (!d || !(d.mfab || d.mfplaetze)) return;
+  const [gid, pid] = (d.mfab || d.mfplaetze).split('|'), f = fahrten(gid).fahrer.find(q => q.pid === pid); if (!f) return;
+  if (d.mfab) f.ab = t.value.trim().slice(0, 80);
+  else { f.plaetze = +t.value || 1; if (f.mit.length > f.plaetze) { const zu = f.mit.splice(f.plaetze); const F = fahrten(gid); zu.forEach(q => { if (!F.suche.includes(q)) F.suche.push(q); }); } render(); }
+});
+function vSpielersicht() {""")
+rep(".dlg p { white-space: pre-line; }", r""".dlg p { white-space: pre-line; }
+.mf-spiele { margin: 0 0 12px; flex-wrap: wrap; } .mf-karte { display: grid; gap: 10px; }
+.mf-route { display: grid; gap: 4px; font-size: 14px; } .mf-zahlen { display: flex; gap: 6px; flex-wrap: wrap; }
+.mf-raster { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.mf-fahrer, .mf-gruppe { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.mf-mit { padding: 2px 0; } .mf-zu, .mf-neu .row { flex-wrap: wrap; gap: 6px; } .mf-zu select, .mf-neu select:first-child { flex: 1; min-width: 150px; }
+@media (max-width: 700px) { .mf-karte .btn { padding: 9px 12px; } .mf-raster { grid-template-columns: 1fr; } }""")
+
 open(p, 'w').write(s)

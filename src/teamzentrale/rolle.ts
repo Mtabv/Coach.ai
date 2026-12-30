@@ -164,7 +164,7 @@ function pushKarte() {
 // Betreuer
 // =====================================================================================================
 
-const BETREUER_SEITEN = ['kalender', 'kader', 'spieler', 'training', 'einheit', 'uebung', 'spielersicht', 'dossiers'];
+const BETREUER_SEITEN = ['kalender', 'kader', 'spieler', 'training', 'einheit', 'uebung', 'spielersicht', 'spieltag', 'mitfahrten', 'dossiers'];
 const VORSTAND_SEITEN = ['kalender', 'einheit', 'dossiers', 'kader', 'analytics', 'monatsbericht'];
 /** Bedienelemente, die der Vorstand benutzen darf: nur Ansicht wechseln, blättern, filtern, herunterladen. */
 const VS_ERLAUBT = [
@@ -265,6 +265,9 @@ export function betreuerAnpassen() {
     body.betreuermodus [data-zg], body.betreuermodus [data-zgsperren] { display: none !important; }
     /* Gespräche und Einstellungen sind nur fürs Trainerteam */
     body.betreuermodus [data-komtab="gespraeche"], body.betreuermodus a[href="#einstellungen"] { display: none !important; }
+    /* Spieltag: nur die Spiele und die Mitfahrten, keine Spielvorbereitung */
+    body.betreuermodus .gd .steps, body.betreuermodus .gd a[href="#spiel-vorbereitung"], body.betreuermodus .gd a[href="#spiel-aufstellung"],
+    body.betreuermodus .gd a[href="#spiel-nachbereitung"], body.betreuermodus .gd .gd-state .pill.warn, body.betreuermodus .gd .gd-state .okpill { display: none !important; }
     /* Training nur ansehen */
     body.betreuermodus [data-assign], body.betreuermodus [data-exremove], body.betreuermodus [data-exup], body.betreuermodus .exdrop,
     body.betreuermodus [data-pickfor], body.betreuermodus [data-suggest], body.betreuermodus [data-take], body.betreuermodus [data-useunit],
