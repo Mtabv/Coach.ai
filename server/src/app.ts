@@ -719,7 +719,8 @@ export function createHandler(db: Db, cfg: Config) {
       const row = docLesen(doc[1]);
       if (!row) return send(res, 200, { version: 0, inhalt: null });
       let inhalt = JSON.parse(row.json) as { basis?: Daten; daten?: Daten };
-      if (!istTrainer(u)) inhalt = { basis: inhalt.basis ? betreuerSicht(inhalt.basis) : inhalt.basis, daten: betreuerSicht(inhalt.daten ?? {}) };
+      // Vorschau der Teammanager-Ansicht für Trainer: dieselben Daten wie der Teammanager
+      if (!istTrainer(u) || new URL(req.url ?? '/', 'http://x').searchParams.get('sicht') === 'teammanager') inhalt = { basis: inhalt.basis ? betreuerSicht(inhalt.basis) : inhalt.basis, daten: betreuerSicht(inhalt.daten ?? {}) };
       return send(res, 200, { version: row.version, inhalt, geaendertAm: row.updated_at, geaendertVon: row.von });
     }
     if (doc && m === 'PUT') {
@@ -792,9 +793,10 @@ export function createHandler(db: Db, cfg: Config) {
     const mtime = statSync(file).mtimeMs, script = syncScript();
     if (!tzCache || tzCache.mtime !== mtime || tzCache.script !== script) tzCache = { mtime, script, html: prepareTeamzentrale(readFileSync(file, 'utf8'), script) };
     // Rolle für die Oberfläche (Spieler-App, Betreuer-Ansicht). Die Daten filtert ohnehin der Server.
-    // Vorschau: Trainer sehen die App so, wie der Vorstand sie sieht (?vorschau=vorstand). Gespeichert wird dabei nichts.
-    const vorschau = istTrainer(u) && new URL(req.url ?? '/', 'http://x').searchParams.get('vorschau') === 'vorstand';
-    const rolle = vorschau ? 'vorstand' : istTrainer(u) ? 'trainer' : u.role;
+    // Vorschau: Trainer sehen die App so, wie der Vorstand bzw. der Teammanager sie sieht (?vorschau=vorstand|teammanager). Gespeichert wird dabei nichts.
+    const vs = new URL(req.url ?? '/', 'http://x').searchParams.get('vorschau');
+    const vorschau = istTrainer(u) && (vs === 'vorstand' || vs === 'teammanager');
+    const rolle = vorschau ? (vs === 'vorstand' ? 'vorstand' : 'betreuer') : istTrainer(u) ? 'trainer' : u.role;
     const info = JSON.stringify({ rolle, pid: u.pid ?? null, name: u.name, ...(vorschau ? { vorschau: true } : {}) }).replace(/</g, '\\u003c');
     res.writeHead(200, { 'Content-Type': TYPES['.html'], 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin' });
     // Bis der gespeicherte Stand angewendet ist, den Inhalt verbergen (sonst blitzen kurz die Daten aus der Datei auf).

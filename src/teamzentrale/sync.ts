@@ -188,7 +188,7 @@ function kontoKasten(name: string) {
   const box = document.createElement('div');
   box.className = 'konto11';
   box.innerHTML = `<div>Angemeldet als <b></b>${rolle.rolle === 'betreuer' || rolle.rolle === 'vorstand' ? ` (${ROLLEN_NAME[rolle.rolle]})` : ''}</div><div class="row">${rolle.vorschau ? '<a class="btn small" href="/teamzentrale#einstellungen">Vorschau beenden</a>' : `<button class="btn small ghost" data-kalabo="1">Kalender abonnieren</button><button class="btn small ghost" data-k="push" title="Benachrichtigungen auf diesem Gerät">🔔 Benachrichtigungen</button><button class="btn small ghost" data-k="ab">Abmelden</button>`}</div>${rolle.vorschau ? '<div class="note">In der echten Ansicht stehen hier: Kalender abonnieren, Benachrichtigungen, Abmelden.</div>' : ''}<div data-k="link" hidden></div><div class="note" data-k="status">Wird geladen …</div><div class="note" data-k="stand"></div><button class="btn small ghost" data-aktualisieren="1">Daten aktualisieren</button>`;
-  box.querySelector('b')!.textContent = rolle.vorschau ? 'Vorschau Vorstand' : name;
+  box.querySelector('b')!.textContent = rolle.vorschau ? `Vorschau ${rolle.rolle === 'betreuer' ? 'Teammanager' : 'Vorstand'}` : name;
   anzeige = box.querySelector('[data-k=status]');
   datenstandZeigen(box.querySelector<HTMLElement>('[data-k=stand]'));
   // Breiter Bildschirm: in der Seitenleiste; Handy: ganz unten unter dem Inhalt
@@ -299,7 +299,7 @@ let wartend: { daten: Daten; von: string | null } | null = null; // fremder Stan
 let laeuft = false;
 
 async function laden() {
-  const r = await fetch(rolle.vorschau ? `${DOKUMENT}?sicht=vorstand` : DOKUMENT, { credentials: 'same-origin' });
+  const r = await fetch(rolle.vorschau ? `${DOKUMENT}?sicht=${rolle.rolle === 'betreuer' ? 'teammanager' : 'vorstand'}` : DOKUMENT, { credentials: 'same-origin' });
   if (r.status === 401) { location.href = '/'; throw new Error('abgemeldet'); }
   if (!r.ok) throw new Error('Server');
   const d = (await r.json()) as { version: number; inhalt: { basis: Daten; daten: Daten } | null; geaendertVon?: string | null };
@@ -379,7 +379,7 @@ async function start() {
   kalenderAboStarten();
   if (rolle.rolle === 'spieler') { await spielerStarten((d) => anwenden(d)).finally(zeigen); return; }
   kontoKasten(st.nutzer.name);
-  const nurLesen = rolle.rolle === 'vorstand';
+  const nurLesen = rolle.rolle === 'vorstand' || !!rolle.vorschau;
   if (rolle.rolle === 'betreuer') betreuerAnpassen(); else if (nurLesen) vorstandAnpassen(); else { void trainerZugaenge(); void fragenPruefen(); aenderungenStarten(); }
   maskenDiktatStarten();
   kiUebungStarten();

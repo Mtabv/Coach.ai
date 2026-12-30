@@ -236,23 +236,34 @@ export function vorstandAnpassen() {
     if (el.isContentEditable) el.setAttribute('contenteditable', 'false');
   });
   new MutationObserver(sperren).observe(document.getElementById('main') ?? document.body, { childList: true, subtree: true });
-  if (rolle.vorschau) {
-    const leiste = document.createElement('div'); leiste.className = 'vs-vorschau'; leiste.setAttribute('role', 'status');
-    leiste.innerHTML = '<span><b>Vorschau:</b> So sieht der Vorstand die App. Es wird nichts gespeichert.</span><a href="/teamzentrale#einstellungen">Vorschau beenden</a>';
-    document.body.prepend(leiste);
-  }
+  vorschauLeiste('der Vorstand');
   void monatsberichteLaden();
   const r = (window as unknown as { render?: () => void }).render; if (typeof r === 'function') r();
 }
 
+/** Gelbe Leiste oben, wenn ein Trainer die Ansicht einer anderen Rolle ansieht. */
+function vorschauLeiste(wer: string) {
+  if (!rolle.vorschau) return;
+  const css = document.createElement('style');
+  css.textContent = `.vs-vorschau { position: sticky; top: 0; z-index: 60; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; padding: 8px 14px; background: var(--warn); color: #111; font-size: 14px; }
+    .vs-vorschau a { color: #111; font-weight: 600; }`;
+  document.head.appendChild(css);
+  const leiste = document.createElement('div'); leiste.className = 'vs-vorschau'; leiste.setAttribute('role', 'status');
+  leiste.innerHTML = `<span><b>Vorschau:</b> So sieht ${wer} die App. Es wird nichts gespeichert und nichts verschickt.</span><a href="/teamzentrale#einstellungen">Vorschau beenden</a>`;
+  document.body.prepend(leiste);
+}
+
 export function betreuerAnpassen() {
   seitenBeschraenken(BETREUER_SEITEN, 'kalender', 'betreuermodus');
+  vorschauLeiste('der Teammanager');
   // App-Nutzung ansehen (Links erzeugen und sperren nur Trainer)
   void zugaengeLaden().then(() => { neuZeichnen(); zugaengeKarte(); });
   new MutationObserver(() => { zugaengeKarte(); nachrichtKarte(); }).observe(document.getElementById('main') ?? document.body, { childList: true });
   const css = document.createElement('style');
   css.textContent = `
     body.betreuermodus [data-zg], body.betreuermodus [data-zgsperren] { display: none !important; }
+    /* Gespräche und Einstellungen sind nur fürs Trainerteam */
+    body.betreuermodus [data-komtab="gespraeche"], body.betreuermodus a[href="#einstellungen"] { display: none !important; }
     /* Training nur ansehen */
     body.betreuermodus [data-assign], body.betreuermodus [data-exremove], body.betreuermodus [data-exup], body.betreuermodus .exdrop,
     body.betreuermodus [data-pickfor], body.betreuermodus [data-suggest], body.betreuermodus [data-take], body.betreuermodus [data-useunit],
@@ -287,6 +298,7 @@ function nachrichtKarte() {
     const alle = k.querySelector<HTMLInputElement>('input[name=tm-an]:checked')?.value === 'alle';
     const an = alle ? ps.map((p) => p.id) : [...k.querySelectorAll<HTMLInputElement>('.tm-auswahl input:checked')].map((x) => x.value);
     if (!an.length) { hinweis('Bitte mindestens einen Spieler wählen.'); return; }
+    if (rolle.vorschau) { hinweis('Vorschau: Hier würde die Nachricht jetzt verschickt. In der Vorschau geht nichts raus.'); return; }
     if (!(await frage(`Nachricht an ${alle ? 'alle' : an.length} Spieler senden?`, { ja: 'Senden' }))) return;
     mitteilen(an, text, 'Nachricht vom Teammanager');
     k.querySelector('textarea')!.value = ''; k.open = false; neuZeichnen();
@@ -538,7 +550,7 @@ function teamKarte() {
   karte.innerHTML = `<summary><b>Team &amp; Zugänge</b> <span class="note">· ${trainer.length} Trainer · ${betreuer.length} Teammanager${vorstand.length ? ` · ${vorstand.length} Vorstand` : ''}${t.einladungen.length ? ` · ${t.einladungen.length} offene Einladung${t.einladungen.length > 1 ? 'en' : ''}` : ''}</span></summary>
     <p class="sub"><b>Trainer</b> sehen und bearbeiten alles. <b>Teammanager</b> organisieren: Kalender, Dienste, Fahrgemeinschaften, Anwesenheit, Kader, App-Nutzung, Nachrichten an Spieler und Dossiers, Training nur ansehen – keine Noten, Gespräche, Bewertungen oder Spielvorbereitung. <b>Vorstand</b> sieht nur, ändert nichts: Analytics (ohne Noten und Gespräche), Dossiers und die Monatsberichte, die ihr freigebt. Eine geänderte Rolle gilt beim nächsten Öffnen der Seite. Spieler bekommen ihren persönlichen Link im Kader bei „Spieler-Zugänge“.${t.kiBereit ? ' Mit dem Haken <b>11Plan KI</b> schaltest du einzelnen Trainern den KI-Bereich frei: Auswertungen aus euren Daten (auch Gespräche und Verletzungen), Änderungen in großen Mengen und Nachrichten an Spieler – geändert oder verschickt wird immer erst nach Bestätigung.' : ''}</p>
     <div class="zg-liste">${[...trainer, ...betreuer, ...vorstand].map(zeile).join('')}</div>
-    <div class="row" style="gap:6px;margin-top:10px"><button class="btn small ghost" data-tzneu="trainer">+ Trainer einladen</button><button class="btn small ghost" data-tzneu="betreuer">+ Teammanager einladen</button><button class="btn small ghost" data-tzneu="vorstand">+ Vorstand einladen</button><a class="btn small ghost" href="/teamzentrale?vorschau=vorstand#kalender" target="_blank" rel="noopener" title="Öffnet die App so, wie der Vorstand sie sieht. Es wird nichts gespeichert.">👁 Vorstandsansicht ansehen</a></div>
+    <div class="row" style="gap:6px;margin-top:10px"><button class="btn small ghost" data-tzneu="trainer">+ Trainer einladen</button><button class="btn small ghost" data-tzneu="betreuer">+ Teammanager einladen</button><button class="btn small ghost" data-tzneu="vorstand">+ Vorstand einladen</button><a class="btn small ghost" href="/teamzentrale?vorschau=teammanager#kalender" target="_blank" rel="noopener" title="Öffnet die App so, wie der Teammanager sie sieht. Es wird nichts gespeichert.">👁 Teammanager-Ansicht ansehen</a><a class="btn small ghost" href="/teamzentrale?vorschau=vorstand#kalender" target="_blank" rel="noopener" title="Öffnet die App so, wie der Vorstand sie sieht. Es wird nichts gespeichert.">👁 Vorstandsansicht ansehen</a></div>
     ${neueEinladung ? `<div class="zg-link"><input type="text" readonly value="${esc(neueEinladung)}" aria-label="Einladungslink"><a class="btn small" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent('Hier ist deine Einladung zu 11Plan (7 Tage und nur einmal gültig): ' + neueEinladung)}">Per WhatsApp</a></div><p class="note">Link kopiert. Er gilt 7 Tage und nur einmal.</p>` : ''}
     ${t.einladungen.length ? `<p class="note" style="margin-top:10px"><b>Offene Einladungen</b></p>${t.einladungen.map((e) => `<div class="zg"><span class="posb">${ROLLEN_KURZ[e.role] ?? 'TM'}</span><span>${ROLLEN_NAME[e.role] ?? e.role}<span class="note"> · gültig bis ${new Date(e.bis).toLocaleDateString('de-DE')}${e.von ? ` · von ${esc(e.von)}` : ''}</span></span><button class="btn ghost small" data-tzinvweg="${e.id}">Zurückziehen</button></div>`).join('')}` : ''}`;
   // In Einstellungen › Mannschaft, Rollen und Rechte: oben vor den übrigen Karten des Reiters

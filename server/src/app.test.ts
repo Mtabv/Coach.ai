@@ -280,6 +280,12 @@ describe('Server', () => {
     const vs = await call('/api/dokumente/teamzentrale?sicht=vorstand', { jar: trainer });
     expect(vs.json.inhalt.daten).toEqual(d.json.inhalt.daten);
     expect((await call('/api/dokumente/teamzentrale?sicht=vorstand', { jar: vj })).json.inhalt.daten).toEqual(d.json.inhalt.daten);
+    // Vorschau der Teammanager-Ansicht: ohne Gespräche und Noten; der Vorstand bekommt damit nicht mehr
+    const tm = await call('/api/dokumente/teamzentrale?sicht=teammanager', { jar: trainer });
+    expect(tm.status).toBe(200);
+    expect(tm.json.inhalt.daten.talks).toBeUndefined();
+    expect(tm.json.inhalt.daten.state?.grades).toBeUndefined();
+    expect((await call('/api/dokumente/teamzentrale?sicht=teammanager', { jar: vj })).json.inhalt.daten).toEqual(d.json.inhalt.daten);
     expect((await call('/api/dokumente/teamzentrale', { method: 'PUT', jar: vj, body: { basisVersion: d.json.version, inhalt: { basis: {}, daten: {} } } })).status).toBe(403);
     expect((await call('/api/dokumente/dossier', { jar: vj })).status).toBe(403);
     // Monatsbericht: nur Trainer geben frei, Vorstand liest
