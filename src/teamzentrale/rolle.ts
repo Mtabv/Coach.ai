@@ -200,6 +200,7 @@ export function vorstandAnpassen() {
   seitenBeschraenken(VORSTAND_SEITEN, 'kalender', 'vorstandmodus');
   const css = document.createElement('style');
   css.textContent = `${VS_WEG} { display: none !important; }
+    body.vorstandmodus .cal-legend span:has(i[style*="--warn"]) { display: none !important; }
     body.vorstandmodus .autor-legende, body.vorstandmodus .autor-zeile, body.vorstandmodus [data-aktualisieren] { display: none !important; }
     .vs-vorschau { position: sticky; top: 0; z-index: 60; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; padding: 8px 14px; background: var(--warn); color: #111; font-size: 14px; }
     .vs-vorschau a { color: #111; font-weight: 600; }
@@ -265,6 +266,7 @@ export function betreuerAnpassen() {
     body.betreuermodus [data-zg], body.betreuermodus [data-zgsperren] { display: none !important; }
     /* Gespräche und Einstellungen sind nur fürs Trainerteam */
     body.betreuermodus [data-komtab="gespraeche"], body.betreuermodus a[href="#einstellungen"] { display: none !important; }
+    body.betreuermodus .cal-legend span:has(i[style*="--warn"]) { display: none !important; }
     /* Spieltag: nur die Spiele und die Mitfahrten, keine Spielvorbereitung */
     body.betreuermodus .gd .steps, body.betreuermodus .gd a[href="#spiel-vorbereitung"], body.betreuermodus .gd a[href="#spiel-aufstellung"],
     body.betreuermodus .gd a[href="#spiel-nachbereitung"], body.betreuermodus .gd .gd-state .pill.warn, body.betreuermodus .gd .gd-state .okpill { display: none !important; }

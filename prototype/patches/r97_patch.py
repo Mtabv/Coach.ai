@@ -19,16 +19,16 @@ rep("(state.kTab === 'nutzung' && window.BETREUER_SEITEN)", "(state.kTab === 'nu
 
 # Analytics für den Vorstand: keine Gespräche, keine Noten, keine Coaching-Fragen
 rep("${ALS_SPIELER ? '' : `<div class=\"card\"><div class=\"row between\"><h3>Gespräche</h3>",
-    "${ALS_SPIELER || window.VORSTAND ? '' : `<div class=\"card\"><div class=\"row between\"><h3>Gespräche</h3>")
+    "${ALS_SPIELER || window.VORSTAND || window.TEAMMANAGER ? '' : `<div class=\"card\"><div class=\"row between\"><h3>Gespräche</h3>")
 rep("${ALS_SPIELER ? '' : `<div class=\"card\"><h3>Spielphasen im Verlauf</h3>",
-    "${ALS_SPIELER || window.VORSTAND ? '' : `<div class=\"card\"><h3>Spielphasen im Verlauf</h3>")
+    "${ALS_SPIELER || window.VORSTAND || window.TEAMMANAGER ? '' : `<div class=\"card\"><h3>Spielphasen im Verlauf</h3>")
 rep("      ${full?askBox('ana', [", "      ${full && !window.VORSTAND?askBox('ana', [")
 
 # Training mit gelöschter Einheit: Seite nicht abstürzen lassen
 rep("const exListOf = e => e.ex || (e.unit ? U(e.unit).ex : []);", "const exListOf = e => e.ex || (e.unit ? (U(e.unit) || {}).ex || [] : []);")
-rep("${ALS_SPIELER ? '' : tile('–','Ø Note','noch keine Nachbereitung')}", "${ALS_SPIELER || window.VORSTAND ? '' : tile('–','Ø Note','noch keine Nachbereitung')}")
-rep("${th('grade','Ø Note',true)}", "${window.VORSTAND ? '' : th('grade','Ø Note',true)}")
-rep("<td class=\"num\">${p.grade!=null?de(p.grade):'–'}</td></tr>`).join('')}", "${window.VORSTAND ? '' : `<td class=\"num\">${p.grade!=null?de(p.grade):'–'}</td>`}</tr>`).join('')}", 0)
+rep("${ALS_SPIELER ? '' : tile('–','Ø Note','noch keine Nachbereitung')}", "${ALS_SPIELER || window.VORSTAND || window.TEAMMANAGER ? '' : tile('–','Ø Note','noch keine Nachbereitung')}")
+rep("${th('grade','Ø Note',true)}", "${window.VORSTAND || window.TEAMMANAGER ? '' : th('grade','Ø Note',true)}")
+rep("<td class=\"num\">${p.grade!=null?de(p.grade):'–'}</td></tr>`).join('')}", "${window.VORSTAND || window.TEAMMANAGER ? '' : `<td class=\"num\">${p.grade!=null?de(p.grade):'–'}</td>`}</tr>`).join('')}", 0)
 rep("function dutyTable() {\n", "function dutyTable() {\n  if (window.VORSTAND) return '';\n")
 rep("function vAnalytics() {", r"""// ======================= Dossiers (für Teammanager, Vorstand und Trainer) =======================
 function vDossiers() {
@@ -467,5 +467,10 @@ rep("function vSpielersicht() {", r"""document.addEventListener('input', ev => {
 });
 function vSpielersicht() {""")
 rep("""else if (d.addev) { state.evForm = {date: d.addev, kind: 'Training',""", """else if (d.addev) { state.evForm = {endEigen: false, date: d.addev, kind: 'Training',""")
+
+
+# ---- Teammanager/Vorstand: keine Noten auf der Spielerseite und in der Tabelle der Inaktiven ----
+rep("${tile('Vorlagen', p.assists??0)}${tile('Ø Note', p.grade!=null?de(p.grade):'–')}", "${tile('Vorlagen', p.assists??0)}${window.VORSTAND || window.TEAMMANAGER ? '' : tile('Ø Note', p.grade!=null?de(p.grade):'–')}")
+rep('<th class="num">Vorlagen</th><th class="num">Ø Note</th></tr></thead><tbody>\n    ${weg.map', '<th class="num">Vorlagen</th>${window.VORSTAND || window.TEAMMANAGER ? \'\' : \'<th class="num">Ø Note</th>\'}</tr></thead><tbody>\n    ${weg.map')
 
 open(p, 'w').write(s)
