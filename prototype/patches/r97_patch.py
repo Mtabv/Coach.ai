@@ -377,4 +377,79 @@ rep(".dlg p { white-space: pre-line; }", r""".dlg p { white-space: pre-line; }
 .mf-mit { padding: 2px 0; } .mf-zu, .mf-neu .row { flex-wrap: wrap; gap: 6px; } .mf-zu select, .mf-neu select:first-child { flex: 1; min-width: 150px; }
 @media (max-width: 700px) { .mf-karte .btn { padding: 9px 12px; } .mf-raster { grid-template-columns: 1fr; } }""")
 
+
+# ---- Dienste beim Termin: Spieler gleich einteilen oder Anfrage an alle (Nachricht in der App und Push) ----
+rep("""<button class="ib" data-evdutydel="${i}" aria-label="Dienst entfernen">${ICON.x}</button></div>`).join('')}</div>""",
+    """<button class="ib" data-evdutydel="${i}" aria-label="Dienst entfernen">${ICON.x}</button></div>${evdWer(f, d, i)}`).join('')}</div>""")
+rep("""f.duties.filter(x=>x.title.trim()).forEach((x,i)=>duties.push({id: t.id+'d'+Date.now()+i, title: x.title.trim(), ev: t.id, slots: +x.slots || 1, who: []})); }
+      state.evForm = null; state.flash = `„${f.title.trim()}“ geändert.`;""",
+    """var dnE = f.duties.filter(x=>x.title.trim()).map((x,i)=>dienstAusForm(t, x, t.id+'d'+Date.now()+i)); }
+      state.evForm = null; state.flash = `„${f.title.trim()}“ geändert.${dienstFlash(dnE || [])}`;""")
+rep("""f.duties.filter(x=>x.title.trim()).forEach((x,i)=>duties.push({id: id+'d'+i, title: x.title.trim(), ev: id, slots: +x.slots || 1, who: []}));
+    state.evForm = null; state.showEv = true; state.flash = `„${f.title.trim()}“ am ${fmt(f.date)} angelegt.${f.rsvp ? ' Die Spieler sehen den Termin und können zu- oder absagen.' : ''}`;""",
+    """const dn = f.duties.filter(x=>x.title.trim()).map((x,i)=>dienstAusForm(EV(id), x, id+'d'+i));
+    state.evForm = null; state.showEv = true; state.flash = `„${f.title.trim()}“ am ${fmt(f.date)} angelegt.${f.rsvp ? ' Die Spieler sehen den Termin und können zu- oder absagen.' : ''}${dienstFlash(dn)}`;""")
+rep("""<td><button class="ib" data-dutydel="${d.id}" title="Dienst löschen" aria-label="Dienst löschen">${ICON.x}</button>""",
+    """<td>${dienstAnfrageKnopf(d, open)}<button class="ib" data-dutydel="${d.id}" title="Dienst löschen" aria-label="Dienst löschen">${ICON.x}</button>""")
+rep("function vSpielersicht() {", r"""// ---- Dienste beim Termin: einteilen und anfragen ----
+/** Spieler, die am Tag in Frage kommen (aktiv, nicht abwesend). */
+const dienstVerfuegbar = iso => aktiveSpieler(iso).filter(p => !abwesendAm(p.id, iso));
+function evdWer(f, d, i) {
+  d.who = Array.isArray(d.who) ? d.who : [];
+  const da = dienstVerfuegbar(f.date), weg = aktiveSpieler(f.date).filter(p => abwesendAm(p.id, f.date));
+  const frei = Math.max(0, (+d.slots || 1) - d.who.length);
+  return `<div class="evd-wer"><span class="note">Gleich einteilen (optional), ${d.who.length} von ${+d.slots || 1}:</span>
+    <div class="evd-chips">${da.map(p => `<label class="evd-chip"><input type="checkbox" data-evdwho="${i}" value="${p.id}" ${d.who.includes(p.id) ? 'checked' : ''}> ${esc(p.name)}</label>`).join('')}
+      ${weg.map(p => `<span class="evd-chip aus" title="an dem Tag abwesend">${esc(p.name)}</span>`).join('')}</div>
+    <label class="row note"><input type="checkbox" data-evdanfrage="${i}" ${d.anfrage === false ? '' : 'checked'}> ${frei ? `Für ${frei === 1 ? 'den freien Platz' : `die ${frei} freien Plätze`} eine Anfrage an alle anderen schicken` : 'Anfrage an alle anderen schicken, falls Plätze frei sind'}</label></div>`;
+}
+const dienstWann = du => dutyWhen(du).replace(/\.$/, '');
+function dienstAnfragen(du) {
+  const tag = (dienstTage(du).find(x => x >= TODAY)) || TODAY, frei = du.slots - du.who.length;
+  const an = dienstVerfuegbar(tag).filter(p => !du.who.includes(p.id)).map(p => p.id);
+  an.forEach(pid => mitteilen(pid, `🙋 Hilfe gesucht: <b>${esc(du.title.split(' (')[0])}</b>, ${dienstWann(du)}. Noch ${frei} ${frei === 1 ? 'Platz' : 'Plätze'} frei – bitte in der App unter „Dienste“ übernehmen.`));
+  du.angefragt = TODAY;
+  return an.length;
+}
+/** Dienst aus dem Terminfenster anlegen: Eingeteilte bekommen eine Nachricht, freie Plätze auf Wunsch eine Anfrage an alle anderen. */
+function dienstAusForm(ev, x, id) {
+  const who = (Array.isArray(x.who) ? x.who : []).filter((q, k, a) => a.indexOf(q) === k);
+  const du = { id, title: x.title.trim(), ev: ev.id, slots: Math.max(+x.slots || 1, who.length), who };
+  duties.push(du);
+  who.forEach(pid => mitteilen(pid, `Du bist eingeteilt: <b>${esc(du.title)}</b>, ${dienstWann(du)}. Wenn du nicht kannst, gib den Dienst in der App unter „Dienste“ an jemanden ab.`));
+  du.anfrageAn = du.slots > who.length && x.anfrage !== false ? dienstAnfragen(du) : 0;
+  return du;
+}
+function dienstFlash(dn) {
+  if (!dn.length) return '';
+  const ein = dn.reduce((a, du) => a + du.who.length, 0), an = Math.max(0, ...dn.map(du => du.anfrageAn || 0));
+  dn.forEach(du => { delete du.anfrageAn; });
+  return ` ${dn.length === 1 ? 'Dienst' : dn.length + ' Dienste'} angelegt${ein ? `, ${ein} ${ein === 1 ? 'Spieler' : 'Spieler'} eingeteilt` : ''}${an ? `, Anfrage an ${an} Spieler geschickt` : ''}.`;
+}
+function dienstAnfrageKnopf(du, open) {
+  if (window.VORSTAND || open <= 0 || !dienstTage(du).some(x => x >= TODAY)) return '';
+  return `<button class="btn ghost small" data-dutyfrage="${du.id}" title="Nachricht an alle, die an dem Tag da sind und noch nicht eingeteilt sind">🙋 ${du.angefragt ? 'Nochmal anfragen' : 'Anfrage schicken'}</button>${du.angefragt ? `<span class="note"> angefragt am ${fmt(du.angefragt)}</span>` : ''}`;
+}
+document.addEventListener('change', ev => {
+  const t = ev.target, d = t && t.dataset; if (!d || !state.evForm) return;
+  if (d.evdwho !== undefined) { const x = state.evForm.duties[+d.evdwho]; x.who = Array.isArray(x.who) ? x.who : [];
+    x.who = t.checked ? [...new Set([...x.who, t.value])] : x.who.filter(q => q !== t.value);
+    if (x.who.length > (+x.slots || 1)) x.slots = x.who.length; render(); }
+  else if (d.evdanfrage !== undefined) { state.evForm.duties[+d.evdanfrage].anfrage = t.checked; }
+});
+document.addEventListener('click', async ev => {
+  const b = ev.target.closest && ev.target.closest('[data-dutyfrage]'); if (!b) return;
+  const du = duties.find(x => x.id === b.dataset.dutyfrage); if (!du) return;
+  const frei = du.slots - du.who.length; if (frei <= 0) return;
+  const ok = await (window.frage ? window.frage(`Anfrage für „${du.title.split(' (')[0]}“ (${dienstWann(du)}) an alle schicken, die da sind und noch nicht eingeteilt sind? Noch ${frei} ${frei === 1 ? 'Platz' : 'Plätze'} frei.`, { ja: 'Anfrage schicken' }) : Promise.resolve(confirm('Anfrage schicken?')));
+  if (!ok) return;
+  const n = dienstAnfragen(du); state.flash = `Anfrage an ${n} Spieler geschickt. Sie sehen sie in der App und können den Dienst übernehmen.`; render();
+});
+function vSpielersicht() {""")
+rep(".dlg p { white-space: pre-line; }", r""".dlg p { white-space: pre-line; }
+.evd-wer { display: grid; gap: 6px; margin: 4px 0 10px; padding: 8px 10px; border: 1px dashed var(--line); border-radius: 10px; }
+.evd-chips { display: flex; flex-wrap: wrap; gap: 6px; } .evd-chip { display: inline-flex; gap: 6px; align-items: center; padding: 4px 10px; border: 1px solid var(--line); border-radius: 99px; font-size: 13px; cursor: pointer; }
+.evd-chip:has(input:checked) { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent); } .evd-chip input { margin: 0; }
+.evd-chip.aus { opacity: .45; cursor: default; text-decoration: line-through; }""")
+
 open(p, 'w').write(s)
