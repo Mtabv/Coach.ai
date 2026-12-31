@@ -473,4 +473,7 @@ rep("""else if (d.addev) { state.evForm = {date: d.addev, kind: 'Training',""", 
 rep("${tile('Vorlagen', p.assists??0)}${tile('Ø Note', p.grade!=null?de(p.grade):'–')}", "${tile('Vorlagen', p.assists??0)}${window.VORSTAND || window.TEAMMANAGER ? '' : tile('Ø Note', p.grade!=null?de(p.grade):'–')}")
 rep('<th class="num">Vorlagen</th><th class="num">Ø Note</th></tr></thead><tbody>\n    ${weg.map', '<th class="num">Vorlagen</th>${window.VORSTAND || window.TEAMMANAGER ? \'\' : \'<th class="num">Ø Note</th>\'}</tr></thead><tbody>\n    ${weg.map')
 
+# ---- Vorstand/Teammanager: kein Hinweis auf Spielergespräche im Kader ----
+rep('<span class="note">Zusage abfragen im Halbserien-Gespräch.</span>', '${window.VORSTAND || window.TEAMMANAGER ? \'\' : \'<span class="note">Zusage abfragen im Halbserien-Gespräch.</span>\'}')
+
 open(p, 'w').write(s)

@@ -404,7 +404,7 @@ async function start() {
   zeigen();
   // Ab hier gilt jede Änderung als eigene: Stand merken, Stempel anzeigen.
   autorenMerken();
-  void autorenStarten(st.nutzer.name);
+  if (rolle.rolle !== 'vorstand') void autorenStarten(st.nutzer.name); // Vorstand: keine Änderungs-Stempel, Teamliste ist nur für Trainer
   if (nurLesen) {
     // Vorstand: nur lesen – nie speichern, nur neue Stände holen
     status('Nur lesen');
